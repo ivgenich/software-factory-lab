@@ -139,6 +139,26 @@ class Verify(Repo):
     def test_a_wrong_fix(self) -> None:
         self.assertFalse(self.verified({"ext/calc.py": OLD.replace("-", "*"), "ext/tests/test_calc.py": TEST})["ok"])
 
+    def test_a_failure_from_before_the_patch_does_not_stop_it(self) -> None:
+        broken = TEST.replace("def test", "def test_broken(self):\n        self.assertEqual(1, 2)\n\n    def test", 1)
+        old = broken.replace("add(1, 2), 3", "add(3, 0), 3")
+        (self.repo / "ext/tests/test_calc.py").write_text(old)
+        sh(self.repo, "add", ".")
+        sh(self.repo, "commit", "-qm", "a test that always fails")
+        good = {"ext/calc.py": NEW, "ext/tests/test_calc.py": broken}
+        got = self.verified(good)
+        self.assertTrue(got["ok"], got)
+        self.assertEqual(len(got["proof"][0]["failed_already"]), 1)
+        self.assertEqual((self.repo / "ext/tests/test_calc.py").read_text(), broken)
+        sh(self.repo, "reset", "-q", "--hard")
+        for bad in (
+            good | {"ext/calc.py": OLD.replace("-", "*")},
+            good | {"ext/tests/test_calc.py": old + "\n# nothing proven\n"},
+            good | {"ext/tests/test_calc.py": broken.replace("test_broken", "test_other")},
+        ):
+            self.assertFalse(self.verified(bad)["ok"])
+            sh(self.repo, "reset", "-q", "--hard")
+
     def test_a_failed_check(self) -> None:
         self.target["checks"] = [["false"], ["no-such-program"]]
         got = self.verified({"ext/calc.py": NEW, "ext/tests/test_calc.py": TEST})

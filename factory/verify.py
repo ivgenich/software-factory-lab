@@ -2,12 +2,14 @@
 
     python -m factory.verify --target NAME --patch FILE --repo DIR --out FILE
 
-The proof: every changed test module must fail on the old code and pass on the new code.
+The proof: a changed test module fails on the old code, and every one passes on the new code. A test that already failed
+before the patch, with the old code and the old tests, does not count against it.
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -16,6 +18,8 @@ from factory import gate
 from factory.common import git, load_target, write_json
 
 TIMEOUT = 600
+TAIL = 1500  # how much of a command's output goes to the log
+FAILED = re.compile(r"^(?:FAIL|ERROR): (.+)$", re.MULTILINE)
 
 
 def run(command: list[str], cwd: Path) -> tuple[bool, str]:
@@ -27,16 +31,37 @@ def run(command: list[str], cwd: Path) -> tuple[bool, str]:
         return False, f"stopped after {TIMEOUT} seconds"
     except FileNotFoundError:
         return False, f"{command[0]} is not installed"
-    return done.returncode == 0, (done.stdout + done.stderr)[-1500:]
+    return done.returncode == 0, done.stdout + done.stderr
 
 
-def run_tests(modules: list[str], repo: Path, target: dict[str, Any]) -> dict[str, bool]:
-    results = {}
+def run_tests(modules: list[str], repo: Path, target: dict[str, Any]) -> dict[str, set[str] | None]:
+    """The failed tests of each module; empty when it passes, None when it did not run to its end."""
+    results: dict[str, set[str] | None] = {}
     for module in modules:
         command = [part.replace("{name}", Path(module).name) for part in target["test_command"]]
-        results[module], tail = run(command, repo / target["test_cwd"])
-        print(f"--- {module}: {'pass' if results[module] else 'fail'}\n{tail}")
+        passed, output = run(command, repo / target["test_cwd"])
+        ended = output.rstrip().rsplit("\n", 1)[-1].startswith("FAILED (")
+        results[module] = set() if passed else (set(FAILED.findall(output)) or None) if ended else None
+        print(f"--- {module}: {'pass' if passed else 'fail'}\n{output[-TAIL:]}")
     return results
+
+
+def old_failures(modules: list[str], files: list[dict[str, Any]], repo: Path, target: dict[str, Any]) -> dict[str, Any]:
+    """What fails in these modules without any of the patch. The working tree is put back afterwards."""
+    for file in files:
+        if file["status"] == "A":
+            (repo / file["path"]).unlink()
+    git("restore", "--source=HEAD", "--worktree", "--", ".", cwd=repo)
+    failed = run_tests(modules, repo, target)
+    git("restore", "--worktree", "--", ".", cwd=repo)
+    return failed
+
+
+def prove(module: str, before: set[str] | None, after: set[str] | None, old: set[str]) -> dict[str, Any]:
+    known = sorted(after & old) if after else []
+    passes = after is not None and after <= old
+    fails = before is None or bool(before - (after or set()))
+    return {"module": module, "fails_before": fails, "passes_after": passes, "failed_already": known}
 
 
 def verify(patch: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
@@ -55,10 +80,12 @@ def verify(patch: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
     before = run_tests(tests, repo, target)
     git("restore", "--worktree", "--", ".", cwd=repo)
     after = run_tests(tests, repo, target)
-    report["proof"] = [{"module": t, "fails_before": not before[t], "passes_after": after[t]} for t in tests]
+    suspects = [f["path"] for f in files if f["path"] in tests and f["status"] == "M" and after[f["path"]]]
+    old = old_failures(suspects, files, repo, target) if suspects else {}
+    report["proof"] = [prove(t, before[t], after[t], old.get(t) or set()) for t in tests]
     for command in target["checks"]:
-        passed, tail = run(command, repo)
-        print(f"--- {' '.join(command)}: {'pass' if passed else 'fail'}\n{tail}")
+        passed, output = run(command, repo)
+        print(f"--- {' '.join(command)}: {'pass' if passed else 'fail'}\n{output[-TAIL:]}")
         report["checks"].append({"command": " ".join(command), "passed": passed})
     proven = any(p["fails_before"] for p in report["proof"]) and all(p["passes_after"] for p in report["proof"])
     report["ok"] = proven and all(c["passed"] for c in report["checks"])

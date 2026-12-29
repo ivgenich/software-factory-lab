@@ -1,6 +1,6 @@
 # Experiment 1: is the factory better than one agent?
 
-Status: the pilot ran; the first round of 20 runs has not started.
+Status: the pilot and the first round of 20 runs are done. The 60 runs of `full` are not planned: these bugs are too easy.
 
 Ten past fixes of `coach-mcp-for-garmin` are played again. Each run gets the code from before the fix and an issue that
 describes what a user sees. Two versions try it:
@@ -44,6 +44,24 @@ Pilot, 29 December 2026, [run 52502822614](https://github.com/ivgenich/software-
 It says nothing about which version is better. It did show that a run costs $1.26 on average, not the $0.35 of the
 factory's first issue. So the cap for one run went from $2 to $3, and a round `first` with every case once per version
 comes before the three repeats of `full`.
+
+First round, 29 December 2026, [run 52507754749](https://github.com/ivgenich/software-factory-lab/actions/runs/52507754749),
+every case once per version, $13.09 in all:
+
+| Version | Right fix opened | Wrong fix opened | Right fix stopped | Cost | Per right fix |
+| --- | --- | --- | --- | --- | --- |
+| single | 9 | 1 | 0 | $7.24 | $0.80 |
+| line | 8 | 1 | 1 | $5.85 | $0.73 |
+
+- One pull request of difference in ten is chance. Nothing here says which version is better.
+- Case 1 failed in both. Both kept `kind` as the first field, and the hidden test wants `red_flag_note` first. The issue asks
+  for that, but also says "answers as it does for a new plan", where `kind` came first. So the case is partly to blame. The
+  score stays as it was counted; the case needs a clearer issue before it is used again.
+- Case 4: the line wrote a right fix and stopped it. Its proof ran `test_tool_errors.py`, which has a test that fails
+  at that commit without any patch. The proof now leaves out failures that were there before the patch. These rows are from
+  before that repair.
+- Ivgeni predicted at least 9 of 10 for both: right for `single`, one short for `line`. Claude's 22 and 24 of 30 were too low
+  for `single`.
 
 ## Limits
 

@@ -106,7 +106,7 @@ def failing(
     for name in (n for n in names if not first[n]):
         passed, tail = run_module(name, repo, target, may_be_empty, only)
         if not passed:
-            print(f"--- {name}: fail\n{tail}")
+            print(f"--- {name}: fail\n{tail[-verify.TAIL :]}")
             bad.append(name)
     return bad
 

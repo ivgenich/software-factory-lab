@@ -34,12 +34,14 @@ def pr_title(result: dict[str, Any], issue: int) -> str:
     return f"{line(result.get('title') or 'Factory change', 70)} (#{issue})"
 
 
+def passes(proof: dict[str, Any]) -> str:
+    already = len(proof.get("failed_already", []))
+    return "NO" if not proof["passes_after"] else f"yes, except {already} that failed before too" if already else "yes"
+
+
 def pr_body(result: dict[str, Any], verify: dict[str, Any], run: dict[str, Any], issue: int, run_url: str) -> str:
     needs = [f"| {line(r['requirement'])} | {line(r['test']) or 'no test'} |" for r in result.get("requirements", [])]
-    proof = [
-        f"| `{p['module']}` | {'yes' if p['fails_before'] else 'NO'} | {'yes' if p['passes_after'] else 'NO'} |"
-        for p in verify["proof"]
-    ]
+    proof = [f"| `{p['module']}` | {'yes' if p['fails_before'] else 'NO'} | {passes(p)} |" for p in verify["proof"]]
     checks = [f"- {'passed' if c['passed'] else 'FAILED'}: `{c['command']}`" for c in verify["checks"]]
     return "\n".join(
         [
