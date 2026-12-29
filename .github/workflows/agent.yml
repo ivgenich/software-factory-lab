@@ -1,4 +1,4 @@
-# One agent with its own machine: triage, the coder, the reviewer, or the coder once more with the reviewer's findings (repair).
+# One agent with its own machine: the classifier, triage, the coder, the reviewer, or the coder once more with the reviewer's findings (repair).
 # It has the key to the model, and none to any repository.
 name: Agent
 
@@ -17,6 +17,9 @@ on:
       verdict:
         description: The reviewer's verdict, empty when it gave none
         value: ${{ jobs.agent.outputs.verdict }}
+      next:
+        description: What the classifier says, stop or go
+        value: ${{ jobs.agent.outputs.next }}
       decision:
         description: What triage decided, empty when it gave no answer
         value: ${{ jobs.agent.outputs.decision }}
@@ -43,6 +46,7 @@ jobs:
     outputs:
       verdict: ${{ steps.read.outputs.verdict }}
       decision: ${{ steps.triage.outputs.decision }}
+      next: ${{ steps.classify.outputs.next }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,6 +66,7 @@ jobs:
         with:
           python-version: ${{ inputs.python }}
       - name: What the target's checks need
+        if: ${{ inputs.role != 'classify' }}
         run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
       - name: Claude Code, and the sandbox its commands run in
         run: |
@@ -84,6 +89,8 @@ jobs:
         run: |
           if [ "$ROLE" = coder ] || [ "$ROLE" = triage ]; then
             cp intake/task.md task.md
+          elif [ "$ROLE" = classify ]; then
+            PYTHONPATH=factory python3 -m factory.classify task --intake intake --out task.md
           else
             PYTHONPATH=factory python3 -m factory.review "$ROLE" --repo target --patch change/change.patch \
               --issue intake/task.md --review change/review.json --out task.md
@@ -100,6 +107,10 @@ jobs:
         id: read
         if: ${{ !cancelled() && inputs.role == 'reviewer' }}
         run: PYTHONPATH=factory python3 -m factory.review read --answer answer.json --out out/review.json
+      - name: The kind of the issue
+        id: classify
+        if: ${{ !cancelled() && inputs.role == 'classify' }}
+        run: PYTHONPATH=factory python3 -m factory.classify read --intake intake --answer answer.json --out out/classify.json
       - name: Its decision
         id: triage
         if: ${{ !cancelled() && inputs.role == 'triage' }}

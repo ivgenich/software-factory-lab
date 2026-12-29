@@ -11,10 +11,12 @@ import re
 from pathlib import Path
 from typing import Any
 
-from factory import report
+from factory import classify, report
 from factory.common import GitHub, branch_for, load_target, set_output, write_json
 
 MAX_TEXT = 20_000
+OWNER = "Comment by the owner:\n"
+EARLIER = "Comment by an earlier run, which stopped:\n"
 
 
 def pick_base(branches: list[str], tags: list[str], pattern: str) -> str | None:
@@ -34,9 +36,9 @@ def talk(comments: list[dict[str, Any]], owner: str, app: str) -> list[str]:
     for c in comments:
         who, body = (c.get("user") or {}).get("login"), c["body"] or ""
         if who == owner:
-            rows.append(f"Comment by the owner:\n{body}")
+            rows.append(OWNER + body)
         elif who == app and report.STOPPED in body:
-            rows.append(f"Comment by an earlier run, which stopped:\n{report.said_before(body)}")
+            rows.append(EARLIER + report.said_before(body))
     return rows
 
 
@@ -86,7 +88,12 @@ def main() -> None:
     rows = talk(api.pages(f"issues/{args.issue}/comments"), target["owner"], target["app_login"])
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "task.md").write_text(task_text(issue, rows), "utf-8")
-    write_json(args.out / "run.json", {"issue": args.issue, "base": base, "base_sha": heads[base]})
+    labels = [row["name"] for row in issue["labels"]]
+    # Whether the last word is the owner's, after a run that stopped: only then can it be a mere thanks.
+    reply = len(rows) > 1 and rows[-1].startswith(OWNER) and any(row.startswith(EARLIER) for row in rows)
+    run = {"issue": args.issue, "base": base, "base_sha": heads[base], "labels": labels, "reply": reply}
+    write_json(args.out / "run.json", run)
+    write_json(args.out / "others.json", classify.others(api.pages("issues?state=open"), args.issue))
     set_output(
         repo=target["repo"],
         repo_name=target["repo"].split("/")[1],

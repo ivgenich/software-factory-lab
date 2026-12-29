@@ -310,6 +310,40 @@ class Publish(Repo):
         self.assertNotIn("@bob", out)
         self.assertIn("$0.10", out)
 
+    def classified(self, kind: str, of: int = 0, labels: tuple = ()) -> str:
+        run = self.tmp / "run"
+        run.mkdir()
+        said = {"kind": kind, "duplicate_of": of, "reason": "Same as @bob said.", "cost_usd": 0.01}
+        (run / "classify.json").write_text(json.dumps(said))
+        (run / "run.json").write_text(json.dumps({"issue": 7, "base": "rc-1.4.10", "labels": labels}))
+        out = io.StringIO()
+        argv = ["publish", "--target", "coach-mcp-for-garmin", "--run", str(run), "--repo", str(self.repo)]
+        with mock.patch.object(sys, "argv", [*argv, "--run-url", "u", "--dry-run"]), contextlib.redirect_stdout(out):
+            publish.main()
+        return out.getvalue()
+
+    def test_a_duplicate_gets_a_comment_with_the_original(self) -> None:
+        out = self.classified("duplicate", 3)
+        self.assertIn("action: stop", out)
+        self.assertIn("same problem as #3", out)
+        self.assertIn("add ['duplicate']", out)
+        self.assertIn(report.STOPPED, out)
+        self.assertNotIn("@bob", out)
+
+    def test_thanks_gets_no_comment(self) -> None:
+        self.assertIn("action: none", self.classified("thanks"))
+
+    def test_a_bug_nobody_worked_on_is_no_pull_request(self) -> None:
+        self.assertIn("stopped before it had a result", self.classified("bug"))
+
+    def test_labels(self) -> None:
+        self.assertEqual(publish.new_labels("bug", []), (["bug"], []))
+        self.assertEqual(publish.new_labels("bug", ["bug", "python"]), ([], []))
+        self.assertEqual(publish.new_labels("feature", ["bug", "python"]), (["enhancement"], ["bug"]))
+        self.assertEqual(publish.new_labels("question", ["bug"]), (["question"], []))
+        self.assertEqual(publish.new_labels(None, ["bug"]), ([], []))
+        self.assertEqual(publish.new_labels("thanks", ["bug"]), ([], []))
+
     def test_triage_without_a_coder_after_it_never_opens_a_pull_request(self) -> None:
         self.assertIn("stopped before it had a result", self.triaged("go", None))
 

@@ -2,10 +2,10 @@
 
     python -m factory.publish --target NAME --run DIR --repo DIR --run-url URL [--dry-run | --expect DIGEST]
 
-DIR of --run holds run.json, and as far as the run got: triage.json, result.json, change.patch, verify.json,
-review.json, and the same files of the repair in repair/. The repair is published when it passed everything, otherwise
-the first change. With --dry-run (the preview job) it shows what would be posted and gives a digest of those files. The
-real run gets that digest and refuses files the owner did not see.
+DIR of --run holds run.json, and as far as the run got: classify.json, triage.json, result.json, change.patch,
+verify.json, review.json, and the same files of the repair in repair/. The repair is published when it passed
+everything, otherwise the first change. With --dry-run (the preview job) it shows what would be posted and gives a
+digest of those files. The real run gets that digest and refuses files the owner did not see.
 """
 
 from __future__ import annotations
@@ -42,14 +42,19 @@ def pick(run: Path) -> Path:
 def total_cost(run: Path) -> float | None:
     """What the agents that ran cost together; None when one of them gave no cost."""
     ran = [
-        run / name for name in ("triage.json", "cost.json", "review.json", "repair/cost.json") if (run / name).exists()
+        run / name
+        for name in ("classify.json", "triage.json", "cost.json", "review.json", "repair/cost.json")
+        if (run / name).exists()
     ]
     costs = [read(p).get("cost_usd") for p in ran]
     return None if not costs or None in costs else sum(costs)
 
 
 def outcome(run: Path, chosen: Path) -> dict[str, Any]:
-    """The coder's answer, or triage's when it stopped the issue and the coder never started."""
+    """The coder's answer, or that of the station that stopped the issue before the coder started."""
+    kind = read(run / "classify.json")
+    if not (run / "triage.json").exists() and kind.get("kind") in ("duplicate", "thanks"):
+        return {"status": kind["kind"], "question": kind["reason"], "original": kind["duplicate_of"]}
     triage = read(run / "triage.json")
     if not (chosen / "result.json").exists() and triage.get("decision") in ("needs_info", "no_change"):
         return {"status": triage["decision"], "question": triage.get("question") or triage.get("reason")}
@@ -57,8 +62,14 @@ def outcome(run: Path, chosen: Path) -> dict[str, Any]:
 
 
 def decide(result: dict[str, Any], verify: dict[str, Any], gate_problems: list[str]) -> tuple[str, str, str]:
-    """(action, first line, detail). The action is "pr" or "stop"."""
+    """(action, first line, detail). The action is "pr", "stop" or, when there is nothing to say, "none"."""
     status = result.get("status")
+    if status == "thanks":
+        return "none", "Nothing to do: the owner's last comment only says thanks.", ""
+    if status == "duplicate":
+        same = f"This looks like the same problem as #{int(result['original'])}. The factory did not start on it."
+        ask = "If it is not the same, say in a comment what is different."
+        return "stop", same, f"{report.clean(result.get('question'))}\n\n{ask}"
     if status == "needs_info":
         return "stop", "The factory needs an answer before it can go on.", report.clean(result.get("question"))
     if status == "no_change":
@@ -104,11 +115,30 @@ def push(repo: Path, branch: str, message: str, token: str, slug: str) -> None:
 SUMMARY_LIMIT = 900_000  # GitHub shows at most 1 MiB for one step
 
 
+LABELS = {"bug": "bug", "feature": "enhancement", "question": "question", "duplicate": "duplicate"}
+
+
+def new_labels(kind: str | None, now: list[str]) -> tuple[list[str], list[str]]:
+    """(add, take off). Of bug and enhancement an issue keeps the one that fits; no other label is taken off."""
+    label = LABELS.get(kind or "")
+    if not label:
+        return [], []
+    wrong = {"bug": "enhancement", "enhancement": "bug"}.get(label)
+    return [label] * (label not in now), [name for name in now if name == wrong]
+
+
 def digest(run: Path) -> str:
     """One value for everything the pull request or the comment is made of."""
     total = hashlib.sha256()
     parts = ("result.json", "cost.json", "verify.json", "change.patch")
-    for name in ("run.json", "triage.json", "review.json", *parts, *(f"repair/{part}" for part in parts)):
+    for name in (
+        "run.json",
+        "classify.json",
+        "triage.json",
+        "review.json",
+        *parts,
+        *(f"repair/{part}" for part in parts),
+    ):
         path = run / name
         data = path.read_bytes() if path.exists() else b""
         total.update(f"{name} {path.exists()} {len(data)}\n".encode() + data)
@@ -117,6 +147,8 @@ def digest(run: Path) -> str:
 
 def summary(action: str, base: str, title: str, text: str, patch: str) -> str:
     """The run's summary page. The patch sits in a fence longer than any row of backticks in it."""
+    if action == "none":
+        return f"# Nothing to approve\n\n{text}\n"
     what = f"open a draft pull request to `{base}`" if action == "pr" else "write one comment on the issue"
     parts = [f"# Waiting for your approval: {what}", ""]
     if action == "pr":
@@ -152,13 +184,15 @@ def main() -> None:
     # The gate runs again here: the verify job ran the patch's code, so its answer alone is not trusted.
     found = gate.check(chosen / "change.patch", args.repo, target) if result.get("status") == "done" else []
     action, first, detail = decide(result, verify, found)
+    add, drop = new_labels(read(args.run / "classify.json").get("kind"), run.get("labels", []))
     title = body = ""
     if action == "pr":
         title = report.pr_title(result, issue)
         body = report.pr_body(result, verify, run, issue, args.run_url, review, chosen != args.run)
     if args.dry_run:
-        set_output(digest=seen)
+        set_output(digest=seen, action=action)
         print(f"DRY RUN: nothing is pushed or posted.\naction: {action}\nbase: {run['base']}")
+        print(f"labels: add {add}, take off {drop}")
         # GitHub reads "::" lines in a log as commands, and this text comes from the agent.
         pause = secrets.token_hex(16)
         print(f"::stop-commands::{pause}")
@@ -173,7 +207,13 @@ def main() -> None:
         if page := os.environ.get("GITHUB_STEP_SUMMARY"):
             text = body if action == "pr" else report.comment(first, detail, run, args.run_url, action == "stop")
             patch = (chosen / "change.patch").read_text("utf-8", "replace") if action == "pr" else ""
-            Path(page).write_text(summary(action, run["base"], title, text, patch), "utf-8")
+            page_text = summary(action, run["base"], title, text, patch)
+            changes = [f"add `{name}`" for name in add] + [f"take off `{name}`" for name in drop]
+            if changes and action != "none":
+                page_text += f"\nLabels of the issue: {', '.join(changes)}.\n"
+            Path(page).write_text(page_text, "utf-8")
+        return
+    if action == "none":
         return
     api = GitHub(target["repo"], os.environ["FACTORY_TOKEN"])
     if action == "pr":
@@ -189,6 +229,11 @@ def main() -> None:
     api.call(
         "POST", f"issues/{issue}/comments", {"body": report.comment(first, detail, run, args.run_url, action == "stop")}
     )
+    # Last, so a label that fails does not cost the comment.
+    if add:
+        api.call("POST", f"issues/{issue}/labels", {"labels": add})
+    for name in drop:
+        api.call("DELETE", f"issues/{issue}/labels/{name}")
 
 
 if __name__ == "__main__":

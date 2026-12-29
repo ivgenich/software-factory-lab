@@ -1,7 +1,7 @@
 # software-factory-lab
 
-One GitHub issue in, one draft pull request or one comment out. Three Claude agents (triage, a coder and a
-reviewer) with plain scripts around them, started by hand. Its first real run turned
+One GitHub issue in, one draft pull request or one comment out. Four Claude agents (a classifier, triage,
+a coder and a reviewer) with plain scripts around them, started by hand. Its first real run turned
 [an issue](https://github.com/ivgenich/coach-mcp-for-garmin/issues/47) into
 [a draft pull request](https://github.com/ivgenich/coach-mcp-for-garmin/pull/48) for about $0.27, before there was a reviewer.
 
@@ -10,6 +10,7 @@ reviewer) with plain scripts around them, started by hand. Its first real run tu
 | Job | What it does | Secret | Can write to the target |
 | --- | --- | --- | --- |
 | intake | Reads the issue, the owner's comments and what an earlier run asked, picks the open `rc-X.Y.Z` branch | none | no |
+| classify | One question to a small model without tools: what kind of issue is this? A duplicate of an open issue ends the run with one comment, a reply that only says thanks ends it without one | Claude API key | no |
 | triage | An agent without an edit tool looks whether there is something to do and whether it is clear. If not, the run ends with one comment | Claude API key | no |
 | build | One agent writes a proof test and the fix; its changes become a patch | Claude API key | no |
 | verify | Checks the patch, runs its tests on the old and the new code, then the linters | none | no |
@@ -21,7 +22,9 @@ reviewer) with plain scripts around them, started by hand. Its first real run tu
 The reviewer cannot stop a change: when the repair does not pass, the first change goes into the pull request with the open
 problems listed. [Experiment 2](experiments/002/README.md) says why.
 
-Triage without an answer does not stop a run. [Experiment 3](experiments/003/README.md) measures what it adds.
+The kind also gives the issue its label (`bug`, `enhancement`, `question` or `duplicate`), after the same approval.
+
+The classifier or triage without an answer does not stop a run. [Experiment 3](experiments/003/README.md) measures what it adds.
 
 The publish job runs no code the agents wrote. Nothing here merges or closes an issue.
 A run that `intake` refuses (closed issue, no open rc branch, branch already there) only fails with the reason in its log.
@@ -38,7 +41,7 @@ A run that `intake` refuses (closed issue, no open rc branch, branch already the
 
 ## Limits
 
-- `budget_usd` of a run (5): 10 % for triage, 40 % for the coder, 30 % for the reviewer, the rest for a repair. With less than about
+- `budget_usd` of a run (5): 2 % for the classifier, 10 % for triage, 40 % for the coder, 30 % for the reviewer, the rest for a repair. With less than about
   $3 the reviewer can run out before it answers; the pull request then says that nobody reviewed it. `MAX_TURNS` (120) in
   `agent/run.sh` and 45 minutes for each agent. The budget is Claude Code's own estimate, so a bill can go a little past it.
 - The agent's shell commands have no network and cannot see the API key, write to `.git` or `.github/`.
@@ -73,4 +76,4 @@ Start `Watch` by hand to see what it would start, without starting it.
 
 ## Not there yet
 
-A classifier (written, not measured yet: [experiment 5](experiments/005/README.md)), a planner, release notes and lessons.
+A planner, release notes and lessons.
