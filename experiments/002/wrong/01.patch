@@ -1,0 +1,26 @@
+diff --git a/ext/plan_tools/service.py b/ext/plan_tools/service.py
+index 82dc54c3..c165101c 100644
+--- a/ext/plan_tools/service.py
++++ b/ext/plan_tools/service.py
+@@ -383,7 +383,7 @@ class PlanService:
+             answer["note"] += " " + NOTE_CARRIED.format(ids=", ".join(carried))
+         if flagged:
+             answer["note"] = NOTE_RED_FLAG_TODAY + " " + answer["note"]
+-        return sc.compact_json({"kind": answer["kind"], **flagged, **answer})
++        return sc.compact_json({**answer, **flagged})  # an older stored plan has no "kind"
+ 
+     def _accept_rows(
+         self, pid: str, ids: Sequence[str], today: dt.date
+diff --git a/ext/tests/test_plan_review_red_flag.py b/ext/tests/test_plan_review_red_flag.py
+index da341521..90d738d4 100644
+--- a/ext/tests/test_plan_review_red_flag.py
++++ b/ext/tests/test_plan_review_red_flag.py
+@@ -182,6 +182,8 @@ class LaterDays(unittest.TestCase):
+         self.assertEqual(sorted(plain["changes"]["accepted"]), sorted(ids))
+         self.assertNotIn("red_flag_note", plain)
+         cid = self.swap()
++        for row in self.flow.store.versions.values():
++            row["body"].pop("kind", None)  # as a plan stored by an older release
+         out = self.accept(",".join([*ids, cid]))
+         self.assertEqual(out["red_flag_note"], NOTE)
+         self.assertIn((cid, "red_flag"), [(r["change_id"], r["rule"]) for r in out["changes"]["refused"]])

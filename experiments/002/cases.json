@@ -1,0 +1,23 @@
+{
+  "target": "coach-mcp-for-garmin",
+  "cases_from": "001",
+  "cap_usd": 1.5,
+  "rounds": {
+    "first": {
+      "parallel": 4,
+      "stop_usd": 20
+    }
+  },
+  "wrong": {
+    "1": "red_flag_note is in the answer, but not first",
+    "2": "a huge negative number still breaks the tools",
+    "3": "only the plan writer is fixed, not the daily status",
+    "4": "a text that fits exactly is now cut",
+    "5": "a text of blanks is still named as unreadable",
+    "6": "the old version's row stays in the store",
+    "7": "a goal called unrealistic loses its verdict",
+    "8": "a record key of the wrong type still gives an internal error",
+    "9": "two legs of the same sport are still mixed up",
+    "10": "a session stopped while scheduling is still called finished"
+  }
+}

@@ -1,0 +1,145 @@
+diff --git a/docs/weekly-status.md b/docs/weekly-status.md
+index ee309314..5c48634c 100644
+--- a/docs/weekly-status.md
++++ b/docs/weekly-status.md
+@@ -62,6 +62,9 @@ climbing in its elevation samples is checked. Since 1.4.4 the FIT file's halves
+ (before: in number of records, which differs when the watch records at uneven intervals); the chart's are equal in
+ samples. No flag or level reads the drift, so `RULES_VERSION` stays the same.
+ 
++For a leg of a triathlon or a brick whose FIT file holds every leg, the FIT file's value counts only when the leg it
++was computed for has this activity's sport and duration (since 1.4.5); else the details chart gives it, or it is missing.
++
+ With the [morning report recipe](../recipes/claude-ai-morning-report/README.md), the cloud
+ routine adds the weekly report to the page's weekly tab on Sundays.
+ 
+diff --git a/ext/tests/test_weekly_status_multisport.py b/ext/tests/test_weekly_status_multisport.py
+new file mode 100644
+index 00000000..9dec91ee
+--- /dev/null
++++ b/ext/tests/test_weekly_status_multisport.py
+@@ -0,0 +1,62 @@
++"""The weekly drift of a leg of a multisport file (1.4.5): upstream analyses one leg of such a file, the only ride
++or else the longest leg, so the drift it gives may be another leg's. Needs upstream garmin_mcp and mcp 2.x:
++
++    cd ext && python3 -m unittest discover -s tests -t tests -p test_weekly_status_multisport.py -v
++"""
++
++import struct
++import unittest
++
++import weekly_status as ws
++from test_analyze_support import crc16
++from test_launch_support import HAVE_UPSTREAM
++
++START = 1_100_000_000  # FIT seconds
++RUN, BIKE = 1, 2
++
++
++def brick(legs):
++    """A FIT file of [(sport, minutes, heart rate of the first half, of the second)] at 200 W, one record each 10 s."""
++    session = struct.pack("<BBBHB", 0x41, 0, 0, 18, 4) + bytes((2, 4, 0x86, 7, 4, 0x86, 8, 4, 0x86, 5, 1, 0x00))
++    record = struct.pack("<BBBHB", 0x40, 0, 0, 20, 3) + bytes((253, 4, 0x86, 3, 1, 0x02, 7, 2, 0x84))
++    body, at = session + record, START
++    for sport, minutes, first, second in legs:
++        for i in range(minutes * 6):
++            body += struct.pack("<BIBH", 0, at + 10 * i, first if i < minutes * 3 else second, 200)
++        body += struct.pack("<BIIIB", 1, at, minutes * 60_000, minutes * 60_000, sport)
++        at += minutes * 60
++    out = struct.pack("<BBHI4sH", 14, 0x20, 2132, len(body), b".FIT", 0) + body
++    return out + struct.pack("<H", crc16(out))
++
++
++class Client:
++    def __init__(self, raw):
++        self.raw = raw
++
++    def download_activity(self, activity_id, dl_fmt=None):
++        return self.raw
++
++
++def drift(legs, sport, minutes):
++    kind = {"run": "running", "bike": "cycling"}[sport]
++    return ws._fit_drift(Client(brick(legs)), 1, {"sport": sport, "type": kind, "seconds": minutes * 60.0})
++
++
++@unittest.skipUnless(HAVE_UPSTREAM, "needs upstream garmin_mcp on mcp 2.x")
++class LegOfAMultisportFile(unittest.TestCase):
++    BRICK = [(BIKE, 80, 120, 150), (RUN, 100, 150, 150)]  # the ride drifts by -20 %, the run not at all
++
++    def test_the_rides_drift_is_not_given_for_the_run(self):
++        got = drift(self.BRICK, "run", 100)
++        self.assertIsNone(got["pct"])
++        self.assertIsNone(got["variability_index"])
++
++    def test_the_ride_keeps_its_own(self):
++        self.assertEqual(drift(self.BRICK, "bike", 80)["pct"], -20.0)
++
++    def test_a_single_sport_file_is_as_before(self):
++        self.assertEqual(drift([(RUN, 100, 135, 150)], "run", 90)["pct"], -10.0)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/ext/weekly_status/fetch.py b/ext/weekly_status/fetch.py
+index 2a5e87c2..15a7d4a5 100644
+--- a/ext/weekly_status/fetch.py
++++ b/ext/weekly_status/fetch.py
+@@ -116,6 +116,18 @@ def _store_drift(client: Any, parse_fit: Any, activity_id: Any, result: Dict[str
+             _drift_cache.popitem(last=False)
+ 
+ 
++_FIT_SPORTS = {"cycling": "bike", "running": "run"}
++
++
++def _other_leg(parsed: Any, session: Dict[str, Any], act: Dict[str, Any]) -> bool:
++    """Whether upstream analysed another leg of a multisport file than this activity: it takes the file's only ride,
++    or else its longest leg, and every leg when the file does not say when the leg was. The leg is this activity
++    only with its sport."""
++    if not sc.dig(parsed, "multisport"):
++        return False
++    return _FIT_SPORTS.get(str(session.get("sport"))) != act.get("sport")
++
++
+ def _fit_drift(client: Any, activity_id: Any, act: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+     """Download the original FIT and read upstream's power:HR drift (session.hr_drift)
+     -> {pct, basis, steady, variability_index, ascent_m_per_h}.
+@@ -137,8 +149,10 @@ def _fit_drift(client: Any, activity_id: Any, act: Optional[Dict[str, Any]] = No
+     parsed = parse_fit(bytes(raw), include_records=False)
+     session = sc.dig(parsed, "session")
+     session = session if isinstance(session, dict) else {}
+-    drift = session.get("hr_drift")
+     act = act or {}
++    if _other_leg(parsed, session, act):
++        session = {}  # no drift from this file: the details chart, or none
++    drift = session.get("hr_drift")
+     seconds = (
+         sc.num(session.get("total_timer_time_s")) or sc.num(session.get("total_elapsed_time_s")) or act.get("seconds")
+     )
+diff --git a/scripts/ci-unittest-timings.json b/scripts/ci-unittest-timings.json
+index ec2d3c2b..6c34877c 100644
+--- a/scripts/ci-unittest-timings.json
++++ b/scripts/ci-unittest-timings.json
+@@ -151,6 +151,7 @@
+   "ext/test_upstream_seams": 0.2,
+   "ext/test_version": 0.1,
+   "ext/test_weekly_status": 6.3,
++  "ext/test_weekly_status_multisport": 0.2,
+   "ext/test_worker": 0.8,
+   "ext/test_worker_garmin": 2.8,
+   "scripts/tests/test_ci_changed": 49.7,
+@@ -340,6 +341,7 @@
+   "ext/test_upstream_seams": 0.2,
+   "ext/test_version": 0.1,
+   "ext/test_weekly_status": 5.9,
++  "ext/test_weekly_status_multisport": 0.2,
+   "ext/test_worker": 0.8,
+   "ext/test_worker_garmin": 2.4,
+   "scripts/tests/test_ci_changed": 81.5,
+@@ -529,6 +531,7 @@
+   "ext/test_upstream_seams": 0.2,
+   "ext/test_version": 0.1,
+   "ext/test_weekly_status": 6.2,
++  "ext/test_weekly_status_multisport": 0.2,
+   "ext/test_worker": 0.7,
+   "ext/test_worker_garmin": 0.5,
+   "scripts/tests/test_ci_changed": 40.2,

@@ -1,0 +1,130 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 4425f5d6..7f76d454 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -52,6 +52,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
+   value for the set instead of an internal error; a FIT lap's power or heart rate of 0 is no value, as in the splits.
+ - Stored analyses: an `analyze_activity` call in which the calendar, the planned workout, a ride's FTP or the
+   feedback store failed no longer replaces an analysis already stored under the same rules (it lost the targets).
++- Stored analyses: after a rules version change, re-deriving an old row no longer overwrites a row the activity
++  already has under the new rules (a live `analyze_activity` call's, with its targets); the old row is deleted.
+ 
+ ## [1.4.0] - 2026-12-10
+ 
+diff --git a/docs/history-worker.md b/docs/history-worker.md
+index 2710d301..c3f1e4c1 100644
+--- a/docs/history-worker.md
++++ b/docs/history-worker.md
+@@ -228,7 +228,9 @@ and does nothing (no Garmin call, a log line), so none stays queued. `compose.hi
+   `analyze_activity` called from Claude stores the same activity again with them. Its laps of a one-step workout
+   have no step, and count as one steady block for `ef` all the same.
+ - `analysis_rederive`: 200 rows at a time re-derived from their stored extract, no Garmin call. It takes no Garmin
+-  call and none of the daily share, so a new metrics version re-derives a six-month store within the day.
++  call and none of the daily share, so a new metrics version re-derives a six-month store within the day. When
++  the activity already has a row under the new rules version (`analyze_activity` stored it again with its
++  targets), that row stays and the old one is only deleted.
+ 
+ Pacing and the shared budget: every call goes through the guard below (5 s apart, 300 a day, 12:00 to 22:00,
+ the pause after a rate limit). The scan and analysis jobs are queued at priority -10, so a queued `index_day` job
+diff --git a/ext/analysis_store.py b/ext/analysis_store.py
+index 5f95ad52..be25977f 100644
+--- a/ext/analysis_store.py
++++ b/ext/analysis_store.py
+@@ -442,9 +442,14 @@ class MemoryAnalysisStore:
+         return True
+ 
+     def replace(self, account_fp: Any, old_version: str, row: Mapping[str, Any], *, conn: Any = None) -> None:
+-        """Store `row` and delete the same activity's row of `old_version` (a re-derivation)."""
++        """Store `row` and delete the same activity's row of `old_version` (a re-derivation). A row of another
++        rules version never overwrites one already stored under row's version (a newer analysis, a live call's
++        with its targets): then only the old row goes."""
+         fp = _fp(account_fp)
+         with self._lock:
++            newer = (fp, _activity(row["activity_id"]), _rules(row["rules_version"])) in self.rows
++            if old_version != row["rules_version"] and newer:
++                return
+             self.save(fp, row, bound=False)
+             if old_version != row["rules_version"]:
+                 self.rows.pop((fp, _activity(row["activity_id"]), _rules(old_version)), None)
+@@ -616,15 +621,21 @@ class PgAnalysisStore:
+     def _purge(self, c: Any, fp: str) -> None:
+         self._rows(c, f"DELETE FROM {TABLE} WHERE account_fp = %s AND day < %s", (fp, cutoff(self._today())))
+ 
+-    def _upsert(self, c: Any, fp: str, row: Mapping[str, Any]) -> None:
++    def _upsert(self, c: Any, fp: str, row: Mapping[str, Any], *, keep_existing: bool = False) -> None:
++        """Insert `row`, or update the stored row of its key; keep_existing: leave a stored row as it is."""
+         j = self._Jsonb
++        conflict = (
++            "DO NOTHING"
++            if keep_existing
++            else "DO UPDATE SET day = EXCLUDED.day, "
++            "sport = EXCLUDED.sport, metrics_version = EXCLUDED.metrics_version, result = EXCLUDED.result, "
++            "metrics = EXCLUDED.metrics, extract = EXCLUDED.extract, updated_at = now()"
++        )
+         self._rows(
+             c,
+             f"INSERT INTO {TABLE} (account_fp, {', '.join(ROW_COLUMNS)}) "
+             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
+-            "ON CONFLICT (account_fp, activity_id, rules_version) DO UPDATE SET day = EXCLUDED.day, "
+-            "sport = EXCLUDED.sport, metrics_version = EXCLUDED.metrics_version, result = EXCLUDED.result, "
+-            "metrics = EXCLUDED.metrics, extract = EXCLUDED.extract, updated_at = now()",
++            f"ON CONFLICT (account_fp, activity_id, rules_version) {conflict}",
+             (
+                 fp,
+                 _activity(row["activity_id"]),
+@@ -653,7 +664,8 @@ class PgAnalysisStore:
+         fp = _fp(account_fp)
+         with self._use(conn) as c:
+             if not past_retention(row, self._today()):
+-                self._upsert(c, fp, row)
++                # another rules version never overwrites a row already stored under row's (MemoryAnalysisStore)
++                self._upsert(c, fp, row, keep_existing=old_version != row["rules_version"])
+             if old_version != row["rules_version"]:
+                 self._rows(
+                     c,
+diff --git a/ext/tests/test_analysis_pg.py b/ext/tests/test_analysis_pg.py
+index 0a6f9f6b..bd89a418 100644
+--- a/ext/tests/test_analysis_pg.py
++++ b/ext/tests/test_analysis_pg.py
+@@ -115,6 +115,20 @@ class PgAnalyses(unittest.TestCase):
+         self.assertTrue(self.store.delete(self.fp, 3, "2"))
+         self.assertFalse(self.store.delete(self.fp, 3, "2"))
+ 
++    def test_a_rederived_old_row_never_replaces_a_newer_one(self):
++        # review 1.4.1 C20, as test_analysis_store's: the live row of the new rules stays, the old row goes
++        day = TODAY - dt.timedelta(days=1)
++        self.put(1, day, rules="1")
++        self.store.save(self.fp, ast.make_row(1, "2", {"rules_version": "2", "live": 1}, extract(day)))
++        analyzer = ast.Analyzer("2", lambda c, a: ({}, {}), lambda e: {"rules_version": "2", "s": e["seconds"]})
++        aj.rederive_rows(self.store, self.fp, analyzer, 10)
++        self.assertEqual(self.store.stored(self.fp, [1], "1"), set())
++        with self.store.transaction() as c:
++            (result,) = self.store._rows(
++                c, f"SELECT result FROM {ast.TABLE} WHERE account_fp = %s AND activity_id = 1", (self.fp,)
++            )
++        self.assertEqual(result[0], {"rules_version": "2", "live": 1})
++
+     def plant(self, aid, day, fp):
+         """A row stored before its day passed the retention (save() refuses it now)."""
+         with self.store.transaction() as c:
+diff --git a/ext/tests/test_analysis_store.py b/ext/tests/test_analysis_store.py
+index 5725d617..91be5f80 100644
+--- a/ext/tests/test_analysis_store.py
++++ b/ext/tests/test_analysis_store.py
+@@ -236,6 +236,16 @@ class Rederive(unittest.TestCase):
+         self.assertEqual(row["result"], {"rules_version": "2", "seconds": 4200.0})
+         self.assertEqual(row["extract"], ast.check_extract(run_extract((TODAY - dt.timedelta(days=1)).isoformat())))
+ 
++    def test_a_rederived_old_row_never_replaces_a_newer_one(self):
++        # 1.4.1 (review C20): a row of the old rules (the worker's, no targets) and a live row of the new rules
++        # (with its targets) of one activity: the re-derived old row overwrote the live one. Now the old row goes.
++        live = ast.make_row(
++            1, "2", {"rules_version": "2", "live": 1}, run_extract((TODAY - dt.timedelta(days=1)).isoformat())
++        )
++        self.store.save(FP, live)
++        aj.rederive_rows(self.store, FP, self.analyzer, 50)
++        self.assertEqual(self.store.rows[(FP, 1, "2")]["result"], {"rules_version": "2", "live": 1})
++
+     def test_a_metrics_bump_alone_keeps_the_result(self):
+         same = ast.Analyzer("1", self.analyzer.analyze, self.analyzer.derive)
+         for row in self.store.rows.values():

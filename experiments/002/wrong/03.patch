@@ -1,0 +1,75 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 302ef802..8c41bee6 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -47,6 +47,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
+   second accept with writes off no longer answers "Internal server error" after storing its version.
+ - A database that is not up when the app starts no longer leaves the check-in, analysis or history tables uncreated
+   until the next start: the app tries again after 5 s, 15 s and 60 s, then every 5 minutes, one log line per try.
++- A Garmin calendar answer that carries a GraphQL error is an unreadable calendar in `get_daily_status`, the plan
++  tools and the plan writes too, as `get_weekly_status` read it, never an empty calendar.
+ 
+ ## [1.4.0] - 2026-12-10
+ 
+diff --git a/ext/plan_writes.py b/ext/plan_writes.py
+index 50780ba2..2e334210 100644
+--- a/ext/plan_writes.py
++++ b/ext/plan_writes.py
+@@ -153,6 +153,13 @@ REFUSED_REASONS = {
+ }
+ 
+ 
++def _calendar_entries(payload: Any) -> Optional[List[Dict[str, Any]]]:
++    """Garmin's calendar entries; None when the answer has any "errors": an unknown calendar, not an empty one."""
++    if isinstance(payload, dict) and payload.get("errors"):
++        return None
++    return ds.schedule_entries(payload)
++
++
+ class BadInput(ValueError):
+     """A bad argument; str() is a fixed detail without the value."""
+ 
+@@ -673,7 +680,7 @@ class Executor:
+         payload = self._read(
+             "calendar_unreadable", lambda: self.client.query_garmin_graphql(ds.schedule_query(start, end))
+         )
+-        entries = ds.schedule_entries(payload)
++        entries = _calendar_entries(payload)
+         if entries is None:
+             raise ReadFailed("calendar_unreadable", None)
+         self.entries = entries
+@@ -714,7 +721,7 @@ class Executor:
+                 if exc.group == tool_errors.RATE_LIMITED:
+                     self.stop = "rate_limited"
+                 return None
+-            entries = ds.schedule_entries(payload)
++            entries = _calendar_entries(payload)
+             if entries is None:
+                 return None
+             # The new range's entries replace what an earlier read saw of those days.
+@@ -2031,7 +2038,7 @@ ORPHAN_RANGE_DAYS = 366  # the calendar range --orphans reads around today (a pl
+ def _calendar(client: Any, start: dt.date, end: dt.date) -> List[Dict[str, Any]]:
+     """The calendar entries from `start` to `end`; ReadFailed when the calendar cannot be read (nothing is deleted
+     then: a workout is unscheduled before it is deleted, and only an entry read from the calendar can be)."""
+-    entries = ds.schedule_entries(client.query_garmin_graphql(ds.schedule_query(start.isoformat(), end.isoformat())))
++    entries = _calendar_entries(client.query_garmin_graphql(ds.schedule_query(start.isoformat(), end.isoformat())))
+     if entries is None:
+         raise ReadFailed("calendar_unreadable", None)
+     return entries
+diff --git a/ext/tests/test_deep_writes_matrix.py b/ext/tests/test_deep_writes_matrix.py
+index 4517ca8c..7e83cec1 100644
+--- a/ext/tests/test_deep_writes_matrix.py
++++ b/ext/tests/test_deep_writes_matrix.py
+@@ -272,6 +272,12 @@ class ReadFaults(b.DeepBase):
+                 lambda q: {"errors": [{"message": "x"}]},
+                 "calendar_unreadable",
+             ),
++            # 1.4.1 review C27: a null field beside errors is an unknown calendar, never an empty one
++            "calendar_errors_null_field": (
++                "query_garmin_graphql",
++                lambda q: {"data": {"workoutScheduleSummariesScalar": None}, "errors": [{"message": "x"}]},
++                "calendar_unreadable",
++            ),
+             "calendar_not_a_list": (
+                 "query_garmin_graphql",
+                 lambda q: {"data": {"workoutScheduleSummariesScalar": {"x": 1}}},

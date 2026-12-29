@@ -60,3 +60,7 @@ jobs:
         env:
           CASE: ${{ matrix.case }}
         run: PYTHONPATH=factory python -m factory.experiment check --experiment 001 --case "$CASE" --repo target --fix fix
+      - name: The wrong change passes the factory and is wrong
+        env:
+          CASE: ${{ matrix.case }}
+        run: PYTHONPATH=factory python -m factory.review_experiment check --experiment 002 --case "$CASE" --repo target --fix fix
