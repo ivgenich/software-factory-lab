@@ -53,4 +53,4 @@ A run that `intake` refuses (closed issue, no open rc branch, branch already the
 
 ## Not there yet
 
-Triage (written, being measured in [experiment 3](experiments/003/README.md)), a start by label, and the reply that starts a stopped issue again.
+Triage (written, [measured](experiments/003/README.md)), a start by label, and the reply that starts a stopped issue again.
