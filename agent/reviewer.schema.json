@@ -10,12 +10,13 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["severity", "place", "problem", "evidence"],
+        "required": ["severity", "place", "problem", "evidence", "test"],
         "properties": {
           "severity": {"type": "string", "enum": ["blocking", "note"]},
           "place": {"type": "string", "description": "file.py:line"},
           "problem": {"type": "string"},
-          "evidence": {"type": "string", "description": "What you ran, what came out and what should have. Empty for a note without a run."}
+          "evidence": {"type": "string", "description": "What you ran, what came out and what should have. Empty for a note without a run."},
+          "test": {"type": "string", "description": "For a blocking finding: the whole source of the test module that shows it. Empty for a note."}
         }
       }
     }

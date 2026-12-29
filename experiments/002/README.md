@@ -46,7 +46,8 @@ So "right" here meant "passes the real fix's tests", and that was too weak a lab
 
 The rule in `prediction.md` said: at most 1 of the 10 right changes rejected. It was 5, so the reviewer does not get to stop a
 change. The findings are too good to drop, so it joins the line in another way than planned: they go back to the coder for one
-repair, and what is still open goes into the pull request for the owner. Whether that repair round helps has not been measured.
+repair, and what is still open goes into the pull request for the owner. [Experiment 8](../008/README.md) measures that
+repair round.
 
 ## Limits
 

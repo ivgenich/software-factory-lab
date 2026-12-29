@@ -3,9 +3,10 @@
     python -m factory.publish --target NAME --run DIR --repo DIR --run-url URL [--dry-run | --expect DIGEST]
 
 DIR of --run holds run.json, and as far as the run got: classify.json, triage.json, result.json, change.patch,
-verify.json, review.json, release-note.json, lessons.json, and the files of the repair in repair/. The repair is
-published when it passed everything, otherwise the first change. With --dry-run (the preview job) it shows what would
-be posted and gives a digest of those files. The real run gets that digest and refuses files the owner did not see.
+verify.json, review.json, proof.json, release-note.json, lessons.json, and the files of the repair in repair/. The
+repair is published when it passed everything, otherwise the first change. With --dry-run (the preview job) it shows
+what would be posted and gives a digest of those files. The real run gets that digest and refuses files the owner did
+not see.
 """
 
 from __future__ import annotations
@@ -135,7 +136,7 @@ def new_labels(kind: str | None, now: list[str]) -> tuple[list[str], list[str]]:
 def digest(run: Path) -> str:
     """One value for everything the pull request or the comment is made of."""
     total = hashlib.sha256()
-    parts = ("result.json", "cost.json", "verify.json", "change.patch")
+    parts = ("result.json", "cost.json", "verify.json", "change.patch", "proof.json")
     single = ("run.json", "classify.json", "triage.json", "review.json", "release-note.json", "lessons.json")
     for name in (*single, *parts, *(f"repair/{part}" for part in parts)):
         path = run / name
@@ -188,7 +189,9 @@ def main() -> None:
     title = body = ""
     if action == "pr":
         title = report.pr_title(result, issue)
-        body = report.pr_body(result, verify, run, issue, args.run_url, review, chosen != args.run, note, learned)
+        proofs = [read(folder / "proof.json") for folder in (args.run, args.run / "repair")]
+        repaired = chosen != args.run
+        body = report.pr_body(result, verify, run, issue, args.run_url, review, repaired, note, learned, *proofs)
     if args.dry_run:
         set_output(digest=seen, action=action, lessons_digest=lessons.digest(args.run / "lessons.json"))
         print(f"DRY RUN: nothing is pushed or posted.\naction: {action}\nbase: {run['base']}")
