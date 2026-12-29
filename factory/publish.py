@@ -1,0 +1,113 @@
+"""Job 4: the only job that can write to the target repository. It runs no code from the patch.
+
+    python -m factory.publish --target NAME --run DIR --repo DIR --run-url URL [--dry-run]
+
+DIR of --run holds run.json, and as far as the run got: result.json, change.patch, verify.json.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+from factory import gate, report
+from factory.common import GitHub, branch_for, git, load_target
+
+
+def read(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def decide(result: dict[str, Any], verify: dict[str, Any], gate_problems: list[str]) -> tuple[str, str, str]:
+    """(action, first line, detail). The action is "pr" or "stop"."""
+    status = result.get("status")
+    if status == "needs_info":
+        return "stop", "The factory needs an answer before it can go on.", report.clean(result.get("question"))
+    if status == "no_change":
+        return "stop", "The factory made no change.", report.clean(result.get("question"))
+    if status != "done":
+        return "stop", "The factory stopped before it had a result.", "The agent hit a limit or an error."
+    if gate_problems:
+        return "stop", "The factory made a change, but the gate refused it.", "\n".join(f"- {p}" for p in gate_problems)
+    if not verify.get("ok"):
+        failed = [f"- `{c['command']}` failed" for c in verify.get("checks", []) if not c["passed"]]
+        if not any(p["fails_before"] for p in verify.get("proof", [])):
+            failed.append("- no changed test fails on the old code, so nothing proves the change")
+        failed += [f"- `{p['module']}` fails on the new code" for p in verify.get("proof", []) if not p["passes_after"]]
+        return "stop", "The factory made a change, but it did not pass the checks.", "\n".join(failed)
+    return "pr", "", ""
+
+
+def push(repo: Path, branch: str, message: str, token: str, slug: str) -> None:
+    """Commit the index and push one new branch. Never forced, so an existing branch is never replaced."""
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": os.environ.get("HOME", "/tmp"),
+        "TZ": "UTC",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+    }
+    for role in ("AUTHOR", "COMMITTER"):
+        env[f"GIT_{role}_NAME"] = os.environ["FACTORY_GIT_NAME"]
+        env[f"GIT_{role}_EMAIL"] = os.environ["FACTORY_GIT_EMAIL"]
+    if not env["GIT_AUTHOR_EMAIL"].endswith("@users.noreply.github.com"):
+        raise SystemExit("FACTORY_GIT_EMAIL must be a GitHub noreply address")
+    git("commit", "--no-verify", "-m", message, cwd=repo, env=env)
+    # The token goes in the environment, not on the command line or into .git/config.
+    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    env |= {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+        "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}",
+    }
+    git("push", f"https://github.com/{slug}.git", f"HEAD:refs/heads/{branch}", cwd=repo, env=env)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--target", required=True)
+    parser.add_argument("--run", required=True, type=Path)
+    parser.add_argument("--repo", required=True, type=Path)
+    parser.add_argument("--run-url", required=True)
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+    target = load_target(args.target)
+    run = read(args.run / "run.json")
+    result, verify = read(args.run / "result.json"), read(args.run / "verify.json")
+    run["cost_usd"] = read(args.run / "cost.json").get("cost_usd")
+    issue = int(run["issue"])
+    # The gate runs again here: the verify job ran the patch's code, so its answer alone is not trusted.
+    found = gate.check(args.run / "change.patch", args.repo, target) if result.get("status") == "done" else []
+    action, first, detail = decide(result, verify, found)
+    title = body = ""
+    if action == "pr":
+        title = report.pr_title(result, issue)
+        body = report.pr_body(result, verify, run, issue, args.run_url)
+    if args.dry_run:
+        print(f"DRY RUN: nothing is pushed or posted.\naction: {action}\nbase: {run['base']}")
+        print(f"title: {title}\n\n{body}" if action == "pr" else report.comment(first, detail, run, args.run_url))
+        return
+    api = GitHub(target["repo"], os.environ["FACTORY_TOKEN"])
+    if action == "pr":
+        branch = branch_for(issue)
+        push(args.repo, branch, title, api.token, target["repo"])
+        made = api.call(
+            "POST", "pulls", {"title": title, "body": body, "head": branch, "base": run["base"], "draft": True}
+        )
+        first, detail = (
+            "The factory opened a draft pull request.",
+            f"#{int(made['number'])}, for you to check and merge.",
+        )
+    api.call("POST", f"issues/{issue}/comments", {"body": report.comment(first, detail, run, args.run_url)})
+
+
+if __name__ == "__main__":
+    main()

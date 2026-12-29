@@ -1,0 +1,264 @@
+"""Tests of the scripts, on small git repositories in temporary folders. No network and no AI."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from factory import gate, intake, publish, report, verify  # noqa: E402
+from factory.common import load_target  # noqa: E402
+
+OLD = "def add(a, b):\n    return a - b\n"
+NEW = "def add(a, b):\n    return a + b\n"
+TEST = "import sys, unittest\nsys.path.insert(0, '.')\nfrom calc import add\n\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(1, 2), 3)\n"  # noqa: E501
+
+
+def sh(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@users.noreply.github.com", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+
+class Repo(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.tmp = Path(folder.name)
+        self.repo = self.tmp / "repo"
+        (self.repo / "ext/tests").mkdir(parents=True)
+        (self.repo / "ext/calc.py").write_text(OLD)
+        (self.repo / "ext/tests/test_old.py").write_text("import unittest\n")
+        sh(self.repo, "init", "-q")
+        sh(self.repo, "add", ".")
+        sh(self.repo, "commit", "-qm", "base")
+        self.target = load_target("coach-mcp-for-garmin") | {"checks": []}
+        self.target["test_command"] = [sys.executable, *self.target["test_command"][1:]]
+
+    def patch(self, files: dict[str, str | None]) -> Path:
+        for name, text in files.items():
+            path = self.repo / name
+            if text is None:
+                path.unlink()
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+        return self.save()
+
+    def save(self) -> Path:
+        sh(self.repo, "add", "-A")
+        out = self.tmp / "change.patch"
+        out.write_text(sh(self.repo, "diff", "--cached", "--binary", "--no-renames", "HEAD"))
+        sh(self.repo, "reset", "-q", "--hard")
+        return out
+
+    def problems(self, files: dict[str, str | None]) -> str:
+        return "\n".join(gate.check(self.patch(files), self.repo, self.target))
+
+    def verified(self, files: dict[str, str | None]) -> dict:
+        with contextlib.redirect_stdout(io.StringIO()):
+            return verify.verify(self.patch(files), self.repo, self.target)
+
+
+class Gate(Repo):
+    def test_a_good_patch_passes(self) -> None:
+        self.assertEqual(self.problems({"ext/calc.py": NEW, "ext/tests/test_calc.py": TEST}), "")
+
+    def test_forbidden_paths_in_any_case(self) -> None:
+        for path in (
+            ".github/workflows/x.yml",
+            ".GitHub/workflows/x.yml",
+            ".claude/settings.json",
+            "scripts/a.py",
+            "AGENTS.md",
+        ):
+            with self.subTest(path):
+                self.assertIn("may not be changed", self.problems({path: "x\n", "ext/tests/test_calc.py": TEST}))
+
+    def test_the_timings_file_is_allowed(self) -> None:
+        self.assertEqual(
+            self.problems({"scripts/ci-unittest-timings.json": "{}\n", "ext/tests/test_calc.py": TEST}), ""
+        )
+
+    def test_no_test_or_a_deleted_test(self) -> None:
+        self.assertIn("no test module", self.problems({"ext/calc.py": NEW}))
+        self.assertIn("was deleted", self.problems({"ext/tests/test_old.py": None, "ext/tests/test_calc.py": TEST}))
+
+    def test_too_big(self) -> None:
+        self.assertIn("files changed", self.problems({f"ext/tests/test_{i}.py": "x\n" for i in range(11)}))
+        self.assertIn("lines changed", self.problems({"ext/tests/test_calc.py": "x\n" * 601}))
+
+    def test_a_secret(self) -> None:
+        self.assertIn("secret", self.problems({"ext/tests/test_calc.py": "k = 'sk-ant-" + "a" * 30 + "'\n"}))
+
+    def test_a_link(self) -> None:
+        (self.repo / "ext/tests/test_link.py").symlink_to("/etc/passwd")
+        self.assertIn("is a link", "\n".join(gate.check(self.save(), self.repo, self.target)))
+
+    def test_a_binary_file(self) -> None:
+        (self.repo / "ext/blob").write_bytes(b"\0\1\2")
+        self.assertIn("binary", "\n".join(gate.check(self.save(), self.repo, self.target)))
+
+    def test_a_path_outside_the_repository(self) -> None:
+        patch = self.tmp / "bad.patch"
+        patch.write_text(
+            "diff --git a/../x b/../x\nnew file mode 100644\n--- /dev/null\n+++ b/../x\n@@ -0,0 +1 @@\n+x\n"
+        )
+        self.assertIn("does not apply", "\n".join(gate.check(patch, self.repo, self.target)))
+        self.assertFalse((self.tmp / "x").exists())
+
+    def test_an_empty_patch(self) -> None:
+        self.assertEqual(self.problems({}), "there is no patch")
+
+
+class Verify(Repo):
+    def test_proof(self) -> None:
+        got = self.verified({"ext/calc.py": NEW, "ext/tests/test_calc.py": TEST})
+        self.assertTrue(got["ok"], got)
+        self.assertTrue(got["proof"][0]["fails_before"])
+        self.assertEqual((self.repo / "ext/calc.py").read_text(), NEW)
+
+    def test_a_test_that_passes_on_the_old_code_proves_nothing(self) -> None:
+        got = self.verified(
+            {"ext/calc.py": NEW, "ext/tests/test_calc.py": TEST.replace("add(1, 2), 3", "add(3, 0), 3")}
+        )
+        self.assertFalse(got["ok"])
+
+    def test_a_wrong_fix(self) -> None:
+        self.assertFalse(self.verified({"ext/calc.py": OLD.replace("-", "*"), "ext/tests/test_calc.py": TEST})["ok"])
+
+    def test_a_failed_check(self) -> None:
+        self.target["checks"] = [["false"], ["no-such-program"]]
+        got = self.verified({"ext/calc.py": NEW, "ext/tests/test_calc.py": TEST})
+        self.assertFalse(got["ok"])
+        self.assertEqual([c["passed"] for c in got["checks"]], [False, False])
+
+
+class Intake(unittest.TestCase):
+    PATTERN = load_target("coach-mcp-for-garmin")["base_branch_pattern"]
+
+    def test_base_is_the_newest_unreleased(self) -> None:
+        names = ["main", "rc-1.4.9", "rc-1.4.10", "rc-1.5.0-x"]
+        self.assertEqual(intake.pick_base(names, ["v1.4.9"], self.PATTERN), "rc-1.4.10")
+        self.assertIsNone(intake.pick_base(names, ["v1.4.9", "v1.4.10"], self.PATTERN))
+
+    def test_only_the_owners_comments(self) -> None:
+        rows = [
+            {"user": {"login": "x"}, "body": "bad"},
+            {"user": {"login": "me"}, "body": "good"},
+            {"user": None, "body": "gone"},
+        ]
+        self.assertEqual(intake.owner_comments(rows, "me"), ["good"])
+
+    def test_what_cannot_start(self) -> None:
+        issue = {"number": 5, "state": "open"}
+        self.assertEqual(intake.problem(issue, "rc-1.0.0", []), "")
+        self.assertIn("already exists", intake.problem(issue, "rc-1.0.0", ["factory/issue-5"]))
+        self.assertIn("closed", intake.problem(issue | {"state": "closed"}, "rc-1.0.0", []))
+        self.assertIn("pull request", intake.problem(issue | {"pull_request": {}}, "rc-1.0.0", []))
+        self.assertIn("rc-X.Y.Z", intake.problem(issue, None, []))
+
+
+class Report(unittest.TestCase):
+    def test_agent_text_cannot_act(self) -> None:
+        text = report.clean("hi @bob ![x](http://e/i.png) <img src=x> fixes #3, closes a/b#4")
+        for bad in ("@bob", "![", "<img", "fixes #", "closes a/b#"):
+            self.assertNotIn(bad, text)
+
+
+class Publish(Repo):
+    def go(self, result: dict, verdict: dict, files: dict[str, str | None], dry: bool = True) -> str:
+        run = self.tmp / "run"
+        run.mkdir()
+        self.patch(files).rename(run / "change.patch")
+        for name, value in {
+            "run": {"issue": 7, "base": "rc-1.4.10"},
+            "result": result,
+            "verify": verdict,
+            "cost": {"cost_usd": 1.5},
+        }.items():
+            (run / f"{name}.json").write_text(json.dumps(value))
+        argv = [
+            "publish",
+            "--target",
+            "coach-mcp-for-garmin",
+            "--run",
+            str(run),
+            "--repo",
+            str(self.repo),
+            "--run-url",
+            "https://e/1",
+        ]
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", argv + ["--dry-run"] * dry), contextlib.redirect_stdout(out):
+            publish.main()
+        return out.getvalue()
+
+    GOOD = {"ext/calc.py": NEW, "ext/tests/test_calc.py": TEST}
+    DONE = {"status": "done", "title": "Add adds", "summary": "s", "requirements": [{"requirement": "r", "test": "t"}]}
+    OK = {"ok": True, "gate": [], "checks": [], "proof": [{"module": "m", "fails_before": True, "passes_after": True}]}
+
+    def test_a_pull_request(self) -> None:
+        self.assertIn("action: pr", self.go(self.DONE, self.OK, self.GOOD))
+
+    def test_a_forged_verdict_does_not_pass_the_gate(self) -> None:
+        self.assertIn("gate refused", self.go(self.DONE, self.OK, self.GOOD | {".github/workflows/x.yml": "x\n"}))
+
+    def test_stops(self) -> None:
+        self.assertIn("needs an answer", self.go({"status": "needs_info", "question": "1. Which?"}, {}, {}))
+
+    def test_no_result(self) -> None:
+        self.assertIn("before it had a result", self.go({}, {}, {}))
+
+    def test_a_missing_verdict_is_not_a_pass(self) -> None:
+        self.assertIn("did not pass", self.go(self.DONE, {}, self.GOOD))
+
+    def test_the_real_path_pushes_once_and_comments_once(self) -> None:
+        calls = []
+
+        def call(_self, method, path, body=None):
+            calls.append((method, path, body))
+            return {"number": 9}
+
+        env = {"FACTORY_TOKEN": "t", "FACTORY_GIT_NAME": "f", "FACTORY_GIT_EMAIL": "1+f@users.noreply.github.com"}
+        real, pushed = publish.git, []
+
+        def git(*args, cwd, env=None):
+            if args[0] == "push":
+                pushed.append(args)
+                return ""
+            return real(*args, cwd=cwd, env=env)
+
+        with (
+            mock.patch.dict("os.environ", env),
+            mock.patch.object(publish.GitHub, "call", call),
+            mock.patch.object(publish, "git", git),
+        ):
+            self.go(self.DONE, self.OK, self.GOOD, dry=False)
+        self.assertEqual([c[:2] for c in calls], [("POST", "pulls"), ("POST", "issues/7/comments")])
+        self.assertTrue(calls[0][2]["draft"])
+        self.assertEqual(calls[0][2]["base"], "rc-1.4.10")
+        self.assertEqual(
+            pushed,
+            [("push", "https://github.com/ivgenich/coach-mcp-for-garmin.git", "HEAD:refs/heads/factory/issue-7")],
+        )
+        self.assertEqual(
+            sh(self.repo, "log", "-1", "--format=%ae %ce %ad", "--date=format:%z").strip(),
+            "1+f@users.noreply.github.com 1+f@users.noreply.github.com +0000",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

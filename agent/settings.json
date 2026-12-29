@@ -1,0 +1,35 @@
+{
+  "env": {"TZ": "UTC"},
+  "permissions": {
+    "blockReadsOutsideWorkingDirectories": true,
+    "deny": [
+      "Read(//proc/**)",
+      "Read(./.env)",
+      "Read(./**/*.env)",
+      "Read(./tokens/**)",
+      "Read(./backups/**)",
+      "Read(./garmin-key/**)",
+      "Read(./**/*.token)",
+      "Read(./**/*.secret)",
+      "Read(./**/garmin_tokens*)",
+      "Edit(./.git/**)",
+      "Edit(./.github/**)",
+      "Edit(./.claude/**)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "autoAllowBashIfSandboxed": true,
+    "network": {"allowedDomains": [], "strictAllowlist": true},
+    "filesystem": {"denyWrite": ["./.git"]},
+    "credentials": {
+      "envVars": [
+        {"name": "ANTHROPIC_API_KEY", "mode": "deny"},
+        {"name": "GITHUB_TOKEN", "mode": "deny"},
+        {"name": "ACTIONS_RUNTIME_TOKEN", "mode": "deny"}
+      ]
+    }
+  }
+}

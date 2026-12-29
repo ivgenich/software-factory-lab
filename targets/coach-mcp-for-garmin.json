@@ -1,0 +1,113 @@
+{
+  "repo": "ivgenich/coach-mcp-for-garmin",
+  "owner": "ivgenich",
+  "python": "3.14",
+  "rules_file": "AGENTS.md",
+  "setup": [
+    [
+      "python",
+      "-B",
+      "scripts/ci-checks.py",
+      "install-full"
+    ],
+    [
+      "python",
+      "-m",
+      "pip",
+      "install",
+      "--quiet",
+      "--require-hashes",
+      "-r",
+      ".github/ci-requirements.txt"
+    ]
+  ],
+  "base_branch_pattern": "^rc-(\\d+)\\.(\\d+)\\.(\\d+)$",
+  "forbidden_paths": [
+    ".github/**",
+    ".claude/**",
+    "vendor/**",
+    "config/**",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "constraints.txt",
+    "uv.lock",
+    "ruff-ratchet.json",
+    "scripts/**"
+  ],
+  "allowed_exceptions": [
+    "scripts/ci-unittest-timings.json"
+  ],
+  "test_paths": [
+    "ext/tests/test_*.py"
+  ],
+  "max_files": 10,
+  "max_changed_lines": 600,
+  "test_command": [
+    "python",
+    "-B",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-t",
+    "tests",
+    "-p",
+    "{name}"
+  ],
+  "test_cwd": "ext",
+  "checks": [
+    [
+      "ruff",
+      "check",
+      "--no-cache",
+      "."
+    ],
+    [
+      "ruff",
+      "format",
+      "--check",
+      "--no-cache",
+      "."
+    ],
+    [
+      "python",
+      "-B",
+      "scripts/ci-checks.py",
+      "complexity"
+    ],
+    [
+      "python",
+      "-B",
+      "scripts/ci-structure.py",
+      "size"
+    ],
+    [
+      "python",
+      "-B",
+      "scripts/ci-structure.py",
+      "imports"
+    ],
+    [
+      "mypy"
+    ],
+    [
+      "python",
+      "-B",
+      "scripts/ci-checks.py",
+      "mypy-loose"
+    ],
+    [
+      "python",
+      "-B",
+      "scripts/ci-checks.py",
+      "text-scan"
+    ],
+    [
+      "python",
+      "-B",
+      "scripts/ci-checks.py",
+      "claims"
+    ]
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "title", "summary", "requirements", "assumptions", "not_checked", "question"],
+  "properties": {
+    "status": {"type": "string", "enum": ["done", "needs_info", "no_change"]},
+    "title": {"type": "string", "description": "Pull request title, at most 70 characters, no issue number."},
+    "summary": {"type": "string", "description": "What was wrong and what changed, in two to four plain sentences."},
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requirement", "test"],
+        "properties": {
+          "requirement": {"type": "string"},
+          "test": {"type": "string", "description": "file.py::Class.test_name, or an empty string when no test proves it."}
+        }
+      }
+    },
+    "assumptions": {"type": "array", "items": {"type": "string"}},
+    "not_checked": {"type": "array", "items": {"type": "string"}},
+    "question": {"type": "string", "description": "For needs_info: numbered questions. For no_change: the reason. Otherwise empty."}
+  }
+}

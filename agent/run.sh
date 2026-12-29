@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Run the one agent in the target checkout. Usage: agent/run.sh TARGET REPO TASK ANSWER
+# Needs ANTHROPIC_API_KEY. BUDGET_USD and MODEL can be set; the turn limit is a second brake.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+target=$1 repo=$2 task=$(realpath "$3") answer=$(realpath -m "$4")
+notes=$here/../targets/$target.md
+rules_file=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["rules_file"])' "$here/../targets/$target.json")
+rules=$(mktemp)
+trap 'rm -f "$rules"' EXIT
+{
+	cat "$here/coder.md"
+	echo
+	cat "$notes"
+	printf '\n# The repository rules\n\n'
+	cat "$repo/$rules_file"
+} >"$rules"
+cd "$repo"
+# --bare: no hooks, plugins, MCP servers or CLAUDE.md from the checkout. Its rules come in through $rules instead.
+# --setting-sources user: the checkout's own .claude/settings.json is not read either.
+code=0
+claude --bare -p \
+	--setting-sources user --settings "$here/settings.json" --strict-mcp-config \
+	--tools "Bash,Read,Edit" --allowedTools "Edit(./**)" \
+	--permission-mode dontAsk --permission-prompts none \
+	--model "${MODEL:-claude-opus-5-6}" --effort "${EFFORT:-medium}" \
+	--max-budget-usd "${BUDGET_USD:-5}" --max-turns "${MAX_TURNS:-120}" \
+	--append-system-prompt-file "$rules" \
+	--output-format json --json-schema "$(cat "$here/result.schema.json")" \
+	--no-session-persistence <"$task" >"$answer" || code=$?
+echo "claude ended with $code"
