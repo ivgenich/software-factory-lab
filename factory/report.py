@@ -40,6 +40,36 @@ def passes(proof: dict[str, Any]) -> str:
     return "NO" if not proof["passes_after"] else f"yes, except {already} that failed before too" if already else "yes"
 
 
+def code(text: Any, limit: int = 200) -> str:
+    """Text from the change as code: nothing in it is HTML, a link or a mention."""
+    value = " ".join(str(text).split()).replace("`", "'").replace("|", "\\|")
+    return f"`{value if len(value) <= limit else value[:limit] + ' [cut]'}`"
+
+
+def strength(found: dict[str, Any]) -> list[str]:
+    """What the proof did not notice when the factory broke the change on purpose."""
+    if found.get("error") or "tried" not in found:
+        return ["Not measured: the check itself failed. That says nothing about the change."]
+    if not found["tried"]:
+        return ["The changed lines hold nothing this check can break, so it says nothing about the tests."]
+    rows, tried = found["unnoticed"], found["tried"]
+    some = f" (of {found['possible']} possible ones)" if tried < found["possible"] else ""
+    first = f"The factory broke the changed lines in {tried} small ways, one at a time{some}, and ran the proof again."
+    if not rows:
+        return [f"{first} The tests noticed every one. Code that is missing cannot be found this way."]
+    return [
+        f"{first} The tests did not notice {len(rows)}. Each is a place no test in the proof checks, or a break that "
+        "changes nothing that matters:",
+        "",
+        "| Place | Code | Broken, and the tests still passed |",
+        "| --- | --- | --- |",
+        *(
+            f"| {code(row['path'] + ':' + str(row['line']))} | {code(row['was'])} | {code(row['now'])} |"
+            for row in rows
+        ),
+    ]
+
+
 def reviewed(review: dict[str, Any], repaired: bool) -> list[str]:
     """What the reviewer said and what became of it."""
     if not review.get("verdict"):
@@ -123,6 +153,10 @@ def pr_body(
             *proof,
             "",
             *checks,
+            "",
+            "## Would the tests notice a mistake?",
+            "",
+            *strength(verify.get("strength", {})),
             "",
             "## Assumptions",
             "",
