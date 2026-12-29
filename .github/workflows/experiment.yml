@@ -40,7 +40,6 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       parallel: ${{ steps.plan.outputs.parallel }}
       repo: ${{ steps.plan.outputs.repo }}
-      python: ${{ steps.plan.outputs.python }}
       target: ${{ steps.plan.outputs.target }}
       cap: ${{ steps.plan.outputs.cap }}
     steps:
@@ -79,7 +78,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ needs.plan.outputs.python }}
+          python-version: ${{ matrix.run.python }}
       - name: What the target's checks need
         run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
       - name: Claude Code, and the sandbox its commands run in
@@ -165,7 +164,7 @@ jobs:
           path: build
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ needs.plan.outputs.python }}
+          python-version: ${{ matrix.run.python }}
       - name: What the target's checks need
         run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
       - name: The hidden tests, the other tests and the gate

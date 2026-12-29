@@ -1,18 +1,22 @@
 # Experiment 1: what we expect
 
-Written before the first paid run. The numbers are a draft until the owner says so, and `matrix` refuses to start a
-round before the line below says yes.
+Written on 29 December 2026, before the first paid run. A round does not start without the next line.
 
-Approved by the owner: no
+The owner's prediction is written down: yes
 
-| Out of 30 runs each | Single agent | The factory's line |
+Right fixes opened as a pull request:
+
+| Whose prediction | Single agent | The factory's line |
 | --- | --- | --- |
-| Right fix opened as a pull request | 22 | 24 |
-| Wrong fix opened as a pull request | 8 | 4 |
+| Ivgeni | at least 9 of 10 bugs | the same |
+| Claude | 22 of 30 runs | 24 of 30 runs |
 
-In words: most of the value comes from the gate that stops a wrong change, not from better fixes.
+Claude also expects 8 wrong fixes opened by the single agent and 4 by the line: most of the value comes from the gate that
+stops a wrong change, not from better fixes.
 
-The pilot (3 cases, one run each) tests the machinery, not this prediction. If the single agent solves all three, the
-cases are too easy to show a difference and harder ones replace them before the full round.
+If Ivgeni is right, both versions are near the top and ten cases like these cannot show which one is better.
+
+The pilot (3 cases, one run each) tests the machinery, not these predictions. If the single agent solves all three, harder
+cases are considered before the full round.
 
 A station stays in the line when, out of 30 runs, it adds at least 3 right fixes or removes at least 3 wrong ones.

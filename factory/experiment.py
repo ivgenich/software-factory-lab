@@ -27,7 +27,7 @@ from factory.intake import task_text
 
 VARIANTS = {"single": "single", "line": "coder"}  # variant -> prompt in agent/
 TESTS = Path("ext/tests")
-APPROVED = "Approved by the owner: yes"
+READY = "The owner's prediction is written down: yes"
 
 
 def folder(experiment: str) -> Path:
@@ -48,7 +48,7 @@ def matrix(plan: dict[str, Any], name: str) -> list[dict[str, Any]]:
     wanted = plan["rounds"][name]
     return [
         {"case": case, "variant": variant, "prompt": VARIANTS[variant], "repeat": repeat}
-        | {key: find(plan, case)[key] for key in ("before", "fix")}
+        | {key: find(plan, case)[key] for key in ("before", "fix", "python")}
         for repeat in range(1, wanted["repeats"] + 1)
         for case in wanted["cases"]
         for variant in wanted["variants"]
@@ -87,20 +87,24 @@ def hidden_modules(repo: Path, fix: Path) -> list[str]:
     return sorted(n for n in new if n.startswith("test_") and n.endswith(".py") and old.get(n) != new[n])
 
 
-def run_module(name: str, repo: Path, target: dict[str, Any], may_be_empty: bool) -> tuple[bool, str]:
-    command = [part.replace("{name}", name) for part in target["test_command"]]
+def run_module(name: str, repo: Path, target: dict[str, Any], may_be_empty: bool, only: str) -> tuple[bool, str]:
+    command = [part.replace("{name}", name) for part in target["test_command"]] + (["-k", only] if only else [])
     passed, tail = verify.run(command, repo / target["test_cwd"])
     # Python counts a module without tests, such as a helper named test_*.py, as a failure.
     return passed or (may_be_empty and tail.rstrip().endswith("NO TESTS RAN")), tail
 
 
-def failing(names: list[str], repo: Path, target: dict[str, Any], may_be_empty: bool = False) -> list[str]:
+def failing(
+    names: list[str], repo: Path, target: dict[str, Any], may_be_empty: bool = False, only: str = ""
+) -> list[str]:
     """The modules that fail, each tried once more alone, so a slow neighbour does not decide a case."""
     with ThreadPoolExecutor(os.cpu_count() or 2) as pool:
-        first = dict(zip(names, pool.map(lambda n: run_module(n, repo, target, may_be_empty)[0], names), strict=True))
+        first = dict(
+            zip(names, pool.map(lambda n: run_module(n, repo, target, may_be_empty, only)[0], names), strict=True)
+        )
     bad = []
     for name in (n for n in names if not first[n]):
-        passed, tail = run_module(name, repo, target, may_be_empty)
+        passed, tail = run_module(name, repo, target, may_be_empty, only)
         if not passed:
             print(f"--- {name}: fail\n{tail}")
             bad.append(name)
@@ -123,19 +127,24 @@ def with_hidden_tests(repo: Path, fix: Path, patch: Path | None, work: Path) -> 
     return work
 
 
-def score(repo: Path, fix: Path, patch: Path | None, target: dict[str, Any], known: list[str]) -> dict[str, Any]:
-    """The hidden tests first; the target's other test modules only when those pass."""
+def score(
+    repo: Path, fix: Path, patch: Path | None, target: dict[str, Any], case: dict[str, Any], alone: list[str]
+) -> dict[str, Any]:
+    """The hidden tests first; the target's other test modules only when those pass.
+
+    ALONE names modules that fail when they run by themselves, also on the target's own code.
+    """
     with gate.scratch() as tmp:
         try:
             work = with_hidden_tests(repo, fix, patch, Path(tmp) / "work")
         except RuntimeError as error:
             return {"hidden_failed": [f"the patch does not apply: {error}"], "others_failed": [], "correct": False}
         hidden = hidden_modules(repo, fix)
-        hidden_failed = [n for n in failing(hidden, work, target) if n not in known]
+        hidden_failed = failing(hidden, work, target, only=case.get("only", ""))
         others: list[str] = []
         if not hidden_failed:
-            rest = sorted(p.name for p in (work / TESTS).glob("test_*.py") if p.name not in hidden)
-            others = [n for n in failing(rest, work, target, may_be_empty=True) if n not in known]
+            rest = sorted(p.name for p in (work / TESTS).glob("test_*.py") if p.name not in [*hidden, *alone])
+            others = failing(rest, work, target, may_be_empty=True)
     return {"hidden_failed": hidden_failed, "others_failed": others, "correct": not hidden_failed and not others}
 
 
@@ -186,7 +195,7 @@ def grade(plan: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     row |= {"ran": bool(cost), "opened": False, "correct": False, "gate_ok": False, "code_lines": 0}
     if not cost or not patch.exists() or not patch.stat().st_size:
         return row
-    row |= score(args.repo, args.fix, patch, target, case.get("known_failing", []))
+    row |= score(args.repo, args.fix, patch, target, case, plan["fail_alone"])
     try:
         row |= {"gate_ok": would_publish(args.repo, patch, target), "code_lines": code_lines(args.repo, patch)}
     except RuntimeError as error:
@@ -199,10 +208,10 @@ def grade(plan: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
 def check(plan: dict[str, Any], args: argparse.Namespace) -> None:
     """A case is usable when its hidden tests fail before the fix and everything passes after it. No AI runs."""
     target, case = load_target(plan["target"]), find(plan, args.case)
-    before = score(args.repo, args.fix, None, target, case.get("known_failing", []))
+    before = score(args.repo, args.fix, None, target, case, plan["fail_alone"])
     with gate.scratch() as tmp:
         patch = fix_patch(args.repo, args.fix, Path(tmp) / "fix.patch")
-        after = score(args.repo, args.fix, patch, target, case.get("known_failing", []))
+        after = score(args.repo, args.fix, patch, target, case, plan["fail_alone"])
     print(json.dumps({"case": args.case, "before": before, "after": after}, indent=2))
     if before["correct"] or not after["correct"]:
         raise SystemExit(f"case {args.case} is not usable")
@@ -249,12 +258,12 @@ def main() -> None:
     args = parser.parse_args()
     plan = load(args.experiment)
     if args.step == "matrix":
-        if APPROVED not in (folder(args.experiment) / "prediction.md").read_text("utf-8").splitlines():
-            raise SystemExit(f"Not started: prediction.md has no line {APPROVED!r}.")
+        if READY not in (folder(args.experiment) / "prediction.md").read_text("utf-8").splitlines():
+            raise SystemExit(f"Not started: prediction.md has no line {READY!r}.")
         target = load_target(plan["target"])
         wanted = plan["rounds"][args.round]
         set_output(matrix=json.dumps(matrix(plan, args.round)), parallel=str(wanted["parallel"]))
-        set_output(repo=target["repo"], python=target["python"], target=plan["target"], cap=str(plan["cap_usd"]))
+        set_output(repo=target["repo"], target=plan["target"], cap=str(plan["cap_usd"]))
     elif args.step == "room":
         api = GitHub(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_TOKEN"])
         names, page = [], 1

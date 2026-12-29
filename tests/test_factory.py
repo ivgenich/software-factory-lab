@@ -225,7 +225,7 @@ class Publish(Repo):
 
     def test_the_preview_shows_the_whole_change(self) -> None:
         page = self.tmp / "page.md"
-        with mock.patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": str(page)}):
+        with mock.patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": str(page), "GITHUB_OUTPUT": ""}):
             out = self.go(self.DONE, self.OK, self.GOOD | {"docs/a.md": "```\ncode\n```\n"})
         self.assertRegex(out, r"digest=[0-9a-f]{64}\n")
         text = page.read_text()

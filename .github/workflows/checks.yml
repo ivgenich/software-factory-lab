@@ -39,7 +39,7 @@ jobs:
       - id: case
         env:
           CASE: ${{ matrix.case }}
-        run: jq -r --argjson n "$CASE" '.cases[] | select(.case == $n) | "before=\(.before)\nfix=\(.fix)"' factory/experiments/001/cases.json >>"$GITHUB_OUTPUT"
+        run: jq -r --argjson n "$CASE" '.cases[] | select(.case == $n) | "before=\(.before)\nfix=\(.fix)\npython=\(.python)"' factory/experiments/001/cases.json >>"$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ivgenich/coach-mcp-for-garmin
@@ -54,7 +54,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14"
+          python-version: ${{ steps.case.outputs.python }}
       - run: PYTHONPATH=factory python -m factory.setup_target --target coach-mcp-for-garmin --repo target
       - name: Fails before the real fix, passes after it
         env:

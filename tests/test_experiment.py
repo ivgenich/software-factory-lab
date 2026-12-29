@@ -43,11 +43,11 @@ class Plan(unittest.TestCase):
         self.assertTrue(experiment.has_room(PLAN, "pilot", ["cost-1-line-1-2.0"]))
         self.assertFalse(experiment.has_room(PLAN, "pilot", ["cost-1-line-1-2.1"]))
 
-    def test_no_round_before_the_prediction_is_approved(self) -> None:
+    def test_no_round_before_the_prediction_is_written(self) -> None:
         argv = ["x", "matrix", "--experiment", "001", "--round", "pilot"]
         with (
             mock.patch.object(sys, "argv", argv),
-            mock.patch.object(experiment, "APPROVED", "nobody wrote this"),
+            mock.patch.object(experiment, "READY", "nobody wrote this"),
             self.assertRaisesRegex(SystemExit, "Not started"),
         ):
             experiment.main()

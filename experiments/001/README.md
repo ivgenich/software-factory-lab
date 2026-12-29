@@ -15,7 +15,8 @@ Model, effort, sandbox, tools, answer form and spending cap are the same.
 ## What counts as a right fix
 
 The real fix's test modules, which the agent never sees, pass, and so does every other module in `ext/tests`. The gate
-does not decide this.
+does not decide this. Each module runs in a process of its own. `test_tool_errors.py` needs others loaded first, so it is
+left out, except for its redaction tests in case 4.
 
 ## Cases
 
