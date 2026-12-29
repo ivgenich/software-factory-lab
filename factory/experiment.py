@@ -177,7 +177,9 @@ def fix_patch(repo: Path, fix: Path, out: Path) -> Path:
         for path in (p for p in work.iterdir() if p.name != ".git"):
             shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
         shutil.copytree(fix, work, symlinks=True, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git"))
-        git("add", "--all", ".", cwd=work)
+        # An empty index makes git read every file: one of the same size and time as before would look unchanged.
+        git("read-tree", "--empty", cwd=work)
+        git("add", "--all", "--force", ".", cwd=work)
         out.write_text(git("diff", "--cached", "--binary", "--no-renames", "HEAD", cwd=work), "utf-8")
     return out
 

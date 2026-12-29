@@ -2,7 +2,8 @@
 
     python -m factory.publish --target NAME --run DIR --repo DIR --run-url URL [--dry-run | --expect DIGEST]
 
-DIR of --run holds run.json, and as far as the run got: result.json, change.patch, verify.json.
+DIR of --run holds run.json, and as far as the run got: result.json, change.patch, verify.json, review.json, and the
+same files of the repair in repair/. The repair is published when it passed everything, otherwise the first change.
 With --dry-run (the preview job) it shows what would be posted and gives a digest of those files. The real run gets
 that digest and refuses files the owner did not see.
 """
@@ -29,6 +30,20 @@ def read(path: Path) -> dict[str, Any]:
     except (OSError, ValueError):
         return {}
     return value if isinstance(value, dict) else {}
+
+
+def pick(run: Path) -> Path:
+    """The folder of the change to publish: the repair when it is done and passed, else the first one."""
+    repair = run / "repair"
+    good = read(repair / "result.json").get("status") == "done" and read(repair / "verify.json").get("ok") is True
+    return repair if good else run
+
+
+def total_cost(run: Path) -> float | None:
+    """What the agents that ran cost together; None when one of them gave no cost."""
+    ran = [p for p in (run / "cost.json", run / "review.json", run / "repair/cost.json") if p.exists()]
+    costs = [read(p).get("cost_usd") for p in ran]
+    return None if not costs or None in costs else sum(costs)
 
 
 def decide(result: dict[str, Any], verify: dict[str, Any], gate_problems: list[str]) -> tuple[str, str, str]:
@@ -82,7 +97,8 @@ SUMMARY_LIMIT = 900_000  # GitHub shows at most 1 MiB for one step
 def digest(run: Path) -> str:
     """One value for everything the pull request or the comment is made of."""
     total = hashlib.sha256()
-    for name in ("run.json", "result.json", "cost.json", "verify.json", "change.patch"):
+    parts = ("result.json", "cost.json", "verify.json", "change.patch")
+    for name in ("run.json", "review.json", *parts, *(f"repair/{part}" for part in parts)):
         path = run / name
         data = path.read_bytes() if path.exists() else b""
         total.update(f"{name} {path.exists()} {len(data)}\n".encode() + data)
@@ -119,16 +135,17 @@ def main() -> None:
         raise SystemExit("Not published: these are not the files the preview showed.")
     target = load_target(args.target)
     run = read(args.run / "run.json")
-    result, verify = read(args.run / "result.json"), read(args.run / "verify.json")
-    run["cost_usd"] = read(args.run / "cost.json").get("cost_usd")
+    chosen = pick(args.run)
+    result, verify, review = read(chosen / "result.json"), read(chosen / "verify.json"), read(args.run / "review.json")
+    run["cost_usd"] = total_cost(args.run)
     issue = int(run["issue"])
     # The gate runs again here: the verify job ran the patch's code, so its answer alone is not trusted.
-    found = gate.check(args.run / "change.patch", args.repo, target) if result.get("status") == "done" else []
+    found = gate.check(chosen / "change.patch", args.repo, target) if result.get("status") == "done" else []
     action, first, detail = decide(result, verify, found)
     title = body = ""
     if action == "pr":
         title = report.pr_title(result, issue)
-        body = report.pr_body(result, verify, run, issue, args.run_url)
+        body = report.pr_body(result, verify, run, issue, args.run_url, review, chosen != args.run)
     if args.dry_run:
         set_output(digest=seen)
         print(f"DRY RUN: nothing is pushed or posted.\naction: {action}\nbase: {run['base']}")
@@ -137,11 +154,11 @@ def main() -> None:
         print(f"::stop-commands::{pause}")
         print(f"title: {title}\n\n{body}" if action == "pr" else report.comment(first, detail, run, args.run_url))
         if action == "pr":
-            print("\nTHE CHANGE\n" + (args.run / "change.patch").read_text("utf-8", "replace"))
+            print("\nTHE CHANGE\n" + (chosen / "change.patch").read_text("utf-8", "replace"))
         print(f"::{pause}::")
         if page := os.environ.get("GITHUB_STEP_SUMMARY"):
             text = body if action == "pr" else report.comment(first, detail, run, args.run_url)
-            patch = (args.run / "change.patch").read_text("utf-8", "replace") if action == "pr" else ""
+            patch = (chosen / "change.patch").read_text("utf-8", "replace") if action == "pr" else ""
             Path(page).write_text(summary(action, run["base"], title, text, patch), "utf-8")
         return
     api = GitHub(target["repo"], os.environ["FACTORY_TOKEN"])

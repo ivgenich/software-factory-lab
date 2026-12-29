@@ -33,6 +33,15 @@ class Review(base.Repo):
         staged = base.sh(self.repo, "diff", "--cached", "--name-only", "HEAD").split()
         self.assertEqual(staged, ["ext/calc.py", "ext/tests/test_calc.py"])
 
+    def test_the_repair_gets_the_change_and_only_what_blocks(self) -> None:
+        patch = self.patch({"ext/calc.py": base.NEW})
+        found = review.read(answer(FOUND, FOUND | {"severity": "note", "problem": "a taste"}))
+        task = review.repair(self.repo, patch, "Solve issue #5. Data below.\n\nTitle: add is wrong\n", found)
+        self.assertEqual((self.repo / "ext/calc.py").read_text(), base.NEW)
+        self.assertIn("1. calc.py:2: wrong for 2", task)
+        self.assertIn("Title: add is wrong", task)
+        self.assertNotIn("a taste", task)
+
     def test_only_a_shown_problem_rejects(self) -> None:
         self.assertEqual(review.read(answer(FOUND))["verdict"], "reject")
         self.assertEqual(review.read(answer(FOUND, verdict="approve"))["verdict"], "reject")

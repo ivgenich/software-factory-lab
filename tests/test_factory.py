@@ -201,7 +201,7 @@ class Report(unittest.TestCase):
 class Publish(Repo):
     def go(self, result: dict, verdict: dict, files: dict[str, str | None], dry: bool = True, expect: str = "") -> str:
         run = self.tmp / "run"
-        run.mkdir()
+        run.mkdir(exist_ok=True)
         self.patch(files).rename(run / "change.patch")
         for name, value in {
             "run": {"issue": 7, "base": "rc-1.4.10"},
@@ -234,6 +234,44 @@ class Publish(Repo):
     GOOD = {"ext/calc.py": NEW, "ext/tests/test_calc.py": TEST}
     DONE = {"status": "done", "title": "Add adds", "summary": "s", "requirements": [{"requirement": "r", "test": "t"}]}
     OK = {"ok": True, "gate": [], "checks": [], "proof": [{"module": "m", "fails_before": True, "passes_after": True}]}
+
+    REJECTED = {"verdict": "reject", "summary": "s", "cost_usd": 0.5, "findings": [
+        {"severity": "blocking", "place": "calc.py:2", "problem": "wrong for @bob", "evidence": "ran it"}
+    ]}  # fmt: skip
+
+    def after_review(self, repair_ok: bool | None) -> str:
+        """The published text when the reviewer rejected and the repair passed, failed or never ran."""
+        run = self.tmp / "run"
+        (run / "repair").mkdir(parents=True)
+        self.patch(self.GOOD | {"ext/calc.py": NEW + "# repaired\n"}).rename(run / "repair/change.patch")
+        (run / "review.json").write_text(json.dumps(self.REJECTED))
+        if repair_ok is not None:
+            (run / "repair/result.json").write_text(json.dumps(self.DONE))
+            (run / "repair/verify.json").write_text(json.dumps(self.OK | {"ok": repair_ok}))
+            (run / "repair/cost.json").write_text(json.dumps({"cost_usd": 1.0}))
+        return self.go(self.DONE, self.OK, self.GOOD)
+
+    def test_a_good_repair_is_published(self) -> None:
+        out = self.after_review(True)
+        self.assertIn("# repaired", out)
+        self.assertIn("not reviewed again", out)
+        self.assertIn("$3.00", out)
+        self.assertNotIn("@bob", out)
+
+    def test_after_a_failed_repair_the_first_change_goes_out_with_the_open_problems(self) -> None:
+        out = self.after_review(False)
+        self.assertNotIn("# repaired", out)
+        self.assertIn("STILL OPEN", out)
+        self.assertIn("wrong for", out)
+
+    def test_the_digest_covers_the_review_and_the_repair(self) -> None:
+        self.after_review(True)
+        run = self.tmp / "run"
+        seen = publish.digest(run)
+        for name in ("review.json", "repair/verify.json"):
+            (run / name).write_text("{}")
+            self.assertNotEqual(publish.digest(run), seen)
+            seen = publish.digest(run)
 
     def test_a_pull_request(self) -> None:
         out = self.go(self.DONE | {"summary": "::warning::hi"}, self.OK, self.GOOD)

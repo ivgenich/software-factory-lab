@@ -18,6 +18,10 @@ on:
         description: Print the pull request or comment instead of posting it
         type: boolean
         default: true
+      budget_usd:
+        description: Most the agents of this run may spend together
+        type: number
+        default: 5
 
 permissions: {}
 
@@ -28,7 +32,6 @@ concurrency:
 env:
   TARGET: ${{ inputs.target }}
   PYTHONDONTWRITEBYTECODE: "1"
-  CLAUDE_CODE_VERSION: "2.1.352"
 
 defaults:
   run:
@@ -45,6 +48,9 @@ jobs:
       repo_name: ${{ steps.intake.outputs.repo_name }}
       python: ${{ steps.intake.outputs.python }}
       base_sha: ${{ steps.intake.outputs.base_sha }}
+      coder_usd: ${{ steps.budget.outputs.coder }}
+      reviewer_usd: ${{ steps.budget.outputs.reviewer }}
+      repair_usd: ${{ steps.budget.outputs.repair }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,6 +60,11 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue }}
         run: python3 -m factory.intake --target "$TARGET" --issue "$ISSUE" --out run
+      - id: budget
+        name: Half for the coder, a fifth for the reviewer, the rest for a repair
+        env:
+          BUDGET: ${{ inputs.budget_usd }}
+        run: awk -v b="$BUDGET" 'BEGIN { printf "coder=%.2f\nreviewer=%.2f\nrepair=%.2f\n", b * 0.5, b * 0.2, b * 0.3 }' >>"$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: intake
@@ -61,88 +72,81 @@ jobs:
 
   build:
     needs: intake
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: factory
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ needs.intake.outputs.repo }}
-          ref: ${{ needs.intake.outputs.base_sha }}
-          path: target
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: intake
-          path: intake
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ needs.intake.outputs.python }}
-      - name: What the target's checks need
-        run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
-      - name: Claude Code, and the sandbox its commands run in
-        run: |
-          npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
-          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat
-          # Ubuntu 24.04 stops bubblewrap unless this is off (code.claude.com/docs/en/sandbox-troubleshooting)
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          cp -a target/.git git-before
-      - name: The agent
-        timeout-minutes: 45
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: factory/agent/run.sh "$TARGET" target intake/task.md answer.json
-      - name: Its changes as a patch
-        if: ${{ !cancelled() }}
-        run: PYTHONPATH=factory python3 -m factory.collect --repo target --git-dir git-before --answer answer.json --out build
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: build
-          path: build
+    with:
+      role: coder
+      budget_usd: ${{ needs.intake.outputs.coder_usd }}
+      target: ${{ inputs.target }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
-  # Runs what the agent wrote. No secret and no write access here.
+  # Runs what the agent wrote.
   verify:
     needs: [intake, build]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    uses: ./.github/workflows/verify.yml
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: factory
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ needs.intake.outputs.repo }}
-          ref: ${{ needs.intake.outputs.base_sha }}
-          path: target
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: build
-          path: build
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ needs.intake.outputs.python }}
-      - name: What the target's checks need
-        run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
-      - name: The gate, the proof and the checks
-        run: PYTHONPATH=factory python -m factory.verify --target "$TARGET" --patch build/change.patch --repo target --out verify/verify.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: verify
-          path: verify
+    with:
+      change: coder
+      target: ${{ inputs.target }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+
+  # A second agent tries to break a change that passed. It cannot stop it: its findings go back to the coder once,
+  # and what is left of them goes into the pull request.
+  review:
+    needs: [intake, verify]
+    if: ${{ needs.verify.outputs.ok == 'true' }}
+    uses: ./.github/workflows/agent.yml
+    permissions:
+      contents: read
+    with:
+      role: reviewer
+      budget_usd: ${{ needs.intake.outputs.reviewer_usd }}
+      target: ${{ inputs.target }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  repair:
+    needs: [intake, review]
+    if: ${{ needs.review.outputs.verdict == 'reject' }}
+    uses: ./.github/workflows/agent.yml
+    permissions:
+      contents: read
+    with:
+      role: repair
+      budget_usd: ${{ needs.intake.outputs.repair_usd }}
+      target: ${{ inputs.target }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  verify-repair:
+    needs: [intake, repair]
+    uses: ./.github/workflows/verify.yml
+    permissions:
+      contents: read
+    with:
+      change: repair
+      target: ${{ inputs.target }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
 
   # Shows the owner the whole change before the publish job asks for approval. No secret and no write access.
   preview:
-    needs: [intake, build, verify]
+    needs: [intake, build, verify, review, repair, verify-repair]
     # Also after a failed build or check: every started run ends with one comment.
     if: ${{ !cancelled() && needs.intake.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -169,13 +173,28 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
-          name: build
+          name: coder
           path: run
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
-          name: verify
+          name: coder-checked
           path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: reviewer
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: repair
+          path: run/repair
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: repair-checked
+          path: run/repair
       - id: preview
         name: What would be published
         env:
@@ -183,7 +202,7 @@ jobs:
         run: PYTHONPATH=factory python3 -m factory.publish --target "$TARGET" --run run --repo target --run-url "$RUN_URL" --dry-run
 
   publish:
-    needs: [intake, build, verify, preview]
+    needs: [intake, preview]
     # Also after a failed build or check: every started run ends with one comment.
     if: ${{ !cancelled() && !inputs.dry_run && needs.preview.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -209,13 +228,28 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
-          name: build
+          name: coder
           path: run
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
-          name: verify
+          name: coder-checked
           path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: reviewer
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: repair
+          path: run/repair
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: repair-checked
+          path: run/repair
       - id: token
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:

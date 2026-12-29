@@ -1,9 +1,9 @@
 # software-factory-lab
 
-One GitHub issue in, one draft pull request or one comment out. This is the first, simple version: one Claude agent,
-plain scripts around it, started by hand. Its first real run turned
+One GitHub issue in, one draft pull request or one comment out. Two Claude agents, a coder and a
+reviewer, with plain scripts around them, started by hand. Its first real run turned
 [an issue](https://github.com/ivgenich/coach-mcp-for-garmin/issues/47) into
-[a draft pull request](https://github.com/ivgenich/coach-mcp-for-garmin/pull/48) for about $0.27.
+[a draft pull request](https://github.com/ivgenich/coach-mcp-for-garmin/pull/48) for about $0.27, before there was a reviewer.
 
 ## How a run goes
 
@@ -12,10 +12,15 @@ plain scripts around it, started by hand. Its first real run turned
 | intake | Reads the issue and the owner's comments, picks the open `rc-X.Y.Z` branch | none | no |
 | build | One agent writes a proof test and the fix; its changes become a patch | Claude API key | no |
 | verify | Checks the patch, runs its tests on the old and the new code, then the linters | none | no |
+| review | A second agent tries to break a change that passed. It sees the issue and the change, not what the coder says | Claude API key | no |
+| repair | Only when the reviewer showed a problem: the coder gets the findings once, and `verify` runs again | Claude API key | no |
 | preview | Shows the pull request and the whole change on the run's page | none | no |
 | publish | Waits for the owner's approval, checks that these are the files the preview showed and checks the patch again, then opens one draft pull request or writes one comment | GitHub App key | yes |
 
-The publish job runs no code the agent wrote. Nothing here merges or closes an issue.
+The reviewer cannot stop a change: when the repair does not pass, the first change goes into the pull request with the open
+problems listed. [Experiment 2](experiments/002/README.md) says why.
+
+The publish job runs no code the agents wrote. Nothing here merges or closes an issue.
 A run that `intake` refuses (closed issue, no open rc branch, branch already there) only fails with the reason in its log.
 
 ## Folders
@@ -23,8 +28,6 @@ A run that `intake` refuses (closed issue, no open rc branch, branch already the
 - `targets/`: one `.json` (settings) and one `.md` (notes for the agent) for each target repository.
   To add a target, add the two files and its name to `options` in the workflow.
 - `agent/`: the agent's instructions, its sandbox settings, the form of its answer, and `run.sh`.
-- `agent/reviewer.md` and `factory/review.py`: a second agent that tries to break a finished change. It is not part of the
-  line yet: first an experiment has to show that it stops wrong changes without stopping right ones.
 - `factory/`: the scripts. Python's standard library only.
 - `experiments/`: past fixes played again to measure what each station adds. Started by hand with the `Experiment`
   workflow, which has no key to any target.
@@ -32,8 +35,8 @@ A run that `intake` refuses (closed issue, no open rc branch, branch already the
 
 ## Limits
 
-- `BUDGET_USD` (5) and `MAX_TURNS` (120) in `agent/run.sh`; 45 minutes for the agent. The budget is Claude Code's
-  own estimate, so a bill can go a little past it.
+- `budget_usd` of a run (5): half for the coder, a fifth for the reviewer, the rest for a repair. `MAX_TURNS` (120) in
+  `agent/run.sh` and 45 minutes for each agent. The budget is Claude Code's own estimate, so a bill can go a little past it.
 - The agent's shell commands have no network and cannot see the API key, write to `.git` or `.github/`.
   Claude Code's documentation says this sandbox is not a full security boundary. Set a spend limit on the key.
 
@@ -49,4 +52,4 @@ A run that `intake` refuses (closed issue, no open rc branch, branch already the
 
 ## Not there yet
 
-Triage, a reviewer, a start by label, and the reply that starts a stopped issue again.
+Triage, a start by label, and the reply that starts a stopped issue again.

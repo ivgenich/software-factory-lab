@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from factory import gate
-from factory.common import git, load_target, write_json
+from factory.common import git, load_target, set_output, write_json
 
 TIMEOUT = 600
 TAIL = 1500  # how much of a command's output goes to the log
@@ -99,7 +99,9 @@ def main() -> None:
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
-    write_json(args.out, verify(args.patch, args.repo, load_target(args.target)))
+    report = verify(args.patch, args.repo, load_target(args.target))
+    write_json(args.out, report)
+    set_output(ok=str(report["ok"]).lower())
 
 
 if __name__ == "__main__":

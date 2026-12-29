@@ -39,7 +39,34 @@ def passes(proof: dict[str, Any]) -> str:
     return "NO" if not proof["passes_after"] else f"yes, except {already} that failed before too" if already else "yes"
 
 
-def pr_body(result: dict[str, Any], verify: dict[str, Any], run: dict[str, Any], issue: int, run_url: str) -> str:
+def reviewed(review: dict[str, Any], repaired: bool) -> list[str]:
+    """What the reviewer said and what became of it."""
+    if not review.get("verdict"):
+        return ["The reviewer gave no answer, so no second agent has checked this."]
+    found = review["findings"]
+    rows = [f"{f['severity']}, `{line(f['place']).replace('`', '')}`: {f['problem']}" for f in found]
+    if review["verdict"] == "approve":
+        first = "A second agent tried to break the change and found nothing that blocks it."
+    elif repaired:
+        first = (
+            "A second agent found the problems below in the first version. The coder then went over them, and this "
+            "version passed the same checks. It was not reviewed again: compare it with the list and with the "
+            "assumptions above."
+        )
+    else:
+        first = "A second agent found the problems below, and the repair did not pass the checks. THEY ARE STILL OPEN."
+    return [first, "", *([bullets(rows, "")] if rows else [])]
+
+
+def pr_body(
+    result: dict[str, Any],
+    verify: dict[str, Any],
+    run: dict[str, Any],
+    issue: int,
+    run_url: str,
+    review: dict[str, Any],
+    repaired: bool,
+) -> str:
     needs = [f"| {line(r['requirement'])} | {line(r['test']) or 'no test'} |" for r in result.get("requirements", [])]
     proof = [f"| `{p['module']}` | {'yes' if p['fails_before'] else 'NO'} | {passes(p)} |" for p in verify["proof"]]
     checks = [f"- {'passed' if c['passed'] else 'FAILED'}: `{c['command']}`" for c in verify["checks"]]
@@ -76,7 +103,11 @@ def pr_body(result: dict[str, Any], verify: dict[str, Any], run: dict[str, Any],
             "",
             bullets(result.get("not_checked", []), "nothing reported by the agent"),
             "",
-            f"One agent wrote this and nobody has reviewed it yet. Cost: {money(run)}. [Run]({run_url})",
+            "## Review by a second agent",
+            "",
+            *reviewed(review, repaired),
+            "",
+            f"Agents wrote this and no person has read it yet. Cost: {money(run)}. [Run]({run_url})",
         ]
     )
 

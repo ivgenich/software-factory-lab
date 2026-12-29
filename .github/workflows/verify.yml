@@ -1,0 +1,64 @@
+# Runs what an agent wrote. No secret and no write access here.
+name: Verify
+
+on:
+  workflow_call:
+    inputs:
+      change:
+        description: The artifact with the change, coder or repair
+        type: string
+        required: true
+      target: {type: string, required: true}
+      repo: {type: string, required: true}
+      sha: {type: string, required: true}
+      python: {type: string, required: true}
+    outputs:
+      ok:
+        description: true when the change passed everything
+        value: ${{ jobs.verify.outputs.ok }}
+
+permissions: {}
+
+env:
+  TARGET: ${{ inputs.target }}
+  PYTHONDONTWRITEBYTECODE: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      ok: ${{ steps.verify.outputs.ok }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: factory
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repo }}
+          ref: ${{ inputs.sha }}
+          path: target
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.change }}
+          path: build
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python }}
+      - name: What the target's checks need
+        run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
+      - name: The gate, the proof and the checks
+        id: verify
+        run: PYTHONPATH=factory python -m factory.verify --target "$TARGET" --patch build/change.patch --repo target --out verify/verify.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.change }}-checked
+          path: verify
