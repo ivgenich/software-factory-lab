@@ -15,8 +15,10 @@ Model, effort, sandbox, tools, answer form and spending cap are the same.
 ## What counts as a right fix
 
 The real fix's test modules, which the agent never sees, pass, and so does every other module in `ext/tests`. The gate
-does not decide this. Each module runs in a process of its own. `test_tool_errors.py` needs others loaded first, so it is
-left out, except for its redaction tests in case 4.
+does not decide this. Each module runs in a process of its own.
+`left_out` in `cases.json` names the modules that fail on the repository's own code of that day: `test_tool_errors.py` and,
+in case 10, `test_key_mode.py` need other modules loaded first, and in case 9 `test_deep_config_matrix.py` was broken at that
+commit. Case 4 still runs the redaction tests of `test_tool_errors.py`.
 
 ## Cases
 

@@ -127,12 +127,10 @@ def with_hidden_tests(repo: Path, fix: Path, patch: Path | None, work: Path) -> 
     return work
 
 
-def score(
-    repo: Path, fix: Path, patch: Path | None, target: dict[str, Any], case: dict[str, Any], alone: list[str]
-) -> dict[str, Any]:
+def score(repo: Path, fix: Path, patch: Path | None, target: dict[str, Any], case: dict[str, Any]) -> dict[str, Any]:
     """The hidden tests first; the target's other test modules only when those pass.
 
-    ALONE names modules that fail when they run by themselves, also on the target's own code.
+    A case's "left_out" names modules that fail on the target's own code, before and after the real fix.
     """
     with gate.scratch() as tmp:
         try:
@@ -143,7 +141,9 @@ def score(
         hidden_failed = failing(hidden, work, target, only=case.get("only", ""))
         others: list[str] = []
         if not hidden_failed:
-            rest = sorted(p.name for p in (work / TESTS).glob("test_*.py") if p.name not in [*hidden, *alone])
+            rest = sorted(
+                p.name for p in (work / TESTS).glob("test_*.py") if p.name not in [*hidden, *case.get("left_out", [])]
+            )
             others = failing(rest, work, target, may_be_empty=True)
     return {"hidden_failed": hidden_failed, "others_failed": others, "correct": not hidden_failed and not others}
 
@@ -195,7 +195,7 @@ def grade(plan: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     row |= {"ran": bool(cost), "opened": False, "correct": False, "gate_ok": False, "code_lines": 0}
     if not cost or not patch.exists() or not patch.stat().st_size:
         return row
-    row |= score(args.repo, args.fix, patch, target, case, plan["fail_alone"])
+    row |= score(args.repo, args.fix, patch, target, case)
     try:
         row |= {"gate_ok": would_publish(args.repo, patch, target), "code_lines": code_lines(args.repo, patch)}
     except RuntimeError as error:
@@ -208,10 +208,10 @@ def grade(plan: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
 def check(plan: dict[str, Any], args: argparse.Namespace) -> None:
     """A case is usable when its hidden tests fail before the fix and everything passes after it. No AI runs."""
     target, case = load_target(plan["target"]), find(plan, args.case)
-    before = score(args.repo, args.fix, None, target, case, plan["fail_alone"])
+    before = score(args.repo, args.fix, None, target, case)
     with gate.scratch() as tmp:
         patch = fix_patch(args.repo, args.fix, Path(tmp) / "fix.patch")
-        after = score(args.repo, args.fix, patch, target, case, plan["fail_alone"])
+        after = score(args.repo, args.fix, patch, target, case)
     print(json.dumps({"case": args.case, "before": before, "after": after}, indent=2))
     if before["correct"] or not after["correct"]:
         raise SystemExit(f"case {args.case} is not usable")

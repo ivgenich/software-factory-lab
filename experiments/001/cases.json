@@ -38,30 +38,36 @@
       "stop_usd": 40
     }
   },
-  "fail_alone": [
-    "test_tool_errors.py"
-  ],
   "cases": [
     {
       "case": 1,
       "size": "small",
       "before": "91fd18e92ec925e2800ccf7b266c55400724bbbf",
       "fix": "fb08a9803ff872a3a90eedc8562cca16d94c675e",
-      "python": "3.14"
+      "python": "3.14",
+      "left_out": [
+        "test_tool_errors.py"
+      ]
     },
     {
       "case": 2,
       "size": "small",
       "before": "6ebf75437a1fe82e94ef78cfb428a1cfca918571",
       "fix": "2855a35a8d7c778294b414227df1b1d70f930eb6",
-      "python": "3.12"
+      "python": "3.12",
+      "left_out": [
+        "test_tool_errors.py"
+      ]
     },
     {
       "case": 3,
       "size": "small",
       "before": "eb8255ee85c54d9cf80319cb7e3d815b9aece8f4",
       "fix": "859302792e9afa09302f161741c569500cff2bf2",
-      "python": "3.12"
+      "python": "3.12",
+      "left_out": [
+        "test_tool_errors.py"
+      ]
     },
     {
       "case": 4,
@@ -69,49 +75,72 @@
       "before": "ce10e083da0eea5ead9723f916f7bdf4eb059fd5",
       "fix": "ef4ec5d66a878b3848a25d37a4292340723a6064",
       "python": "3.12",
-      "only": "RedactInternal"
+      "only": "RedactInternal",
+      "left_out": [
+        "test_tool_errors.py"
+      ]
     },
     {
       "case": 5,
       "size": "medium",
       "before": "441ec896624846add8081ba6a0ea18afca372b27",
       "fix": "12dd021a024d95431a2598cc0cb8c64422f2526b",
-      "python": "3.14"
+      "python": "3.14",
+      "left_out": [
+        "test_tool_errors.py"
+      ]
     },
     {
       "case": 6,
       "size": "medium",
       "before": "0227d926fc1f47d5e879832a8ee3a428619d8ac6",
       "fix": "c539c4b9c8bbfeaaa834d9a896b8083c6fe2ac86",
-      "python": "3.12"
+      "python": "3.12",
+      "left_out": [
+        "test_tool_errors.py"
+      ]
     },
     {
       "case": 7,
       "size": "medium",
       "before": "f778786e50e442ef765c93ed77d6248237e03fe7",
       "fix": "4a59873ed104d59af1da036bdf7b6261ed878cab",
-      "python": "3.14"
+      "python": "3.14",
+      "left_out": [
+        "test_tool_errors.py"
+      ]
     },
     {
       "case": 8,
       "size": "medium",
       "before": "91f88ba5e22314438d2ef375d0afadfc0d35d381",
       "fix": "95ce5b78e086239b42056bcea3aa309d21d68f54",
-      "python": "3.12"
+      "python": "3.12",
+      "left_out": [
+        "test_tool_errors.py"
+      ]
     },
     {
       "case": 9,
       "size": "large",
       "before": "af2993462a044f1f5e3b55cf9d8b8785ce75b598",
       "fix": "36e018a26e3bda6e9b53c9071b501a2dd5bac798",
-      "python": "3.14"
+      "python": "3.14",
+      "left_out": [
+        "test_tool_errors.py",
+        "test_deep_config_matrix.py"
+      ]
     },
     {
       "case": 10,
       "size": "large",
       "before": "f6ecd75c4b3bea61551229f6fb4c53df5921b96b",
       "fix": "ac578ba51f2f83ffa8bc325debf73ba939ee0994",
-      "python": "3.12"
+      "python": "3.12",
+      "left_out": [
+        "test_tool_errors.py",
+        "test_key_mode.py"
+      ]
     }
   ]
 }
