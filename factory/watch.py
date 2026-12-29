@@ -1,9 +1,10 @@
-"""Start a run for each issue the owner labelled. It reads issues and starts the Factory workflow, nothing else.
+"""Start a run for each issue the owner labelled, and again when the owner answers a run that stopped.
 
     python -m factory.watch --target NAME [--start]
 
-Without --start it only prints what it would start. A label counts when the owner set it, and only for the text the
-issue had then: a title or body changed later needs the label again.
+It reads issues and starts the Factory workflow, nothing else. Without --start it only prints what it would start. A
+label or an answer counts when the owner gave it, and only for the text the issue had then: a title or body changed
+later needs a new one.
 """
 
 from __future__ import annotations
@@ -16,9 +17,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from factory.common import API, GitHub, load_target
+from factory.report import MARK, STOPPED
 
 LABEL = "factory"
+NEVER = "no-factory"
 RUNS_A_DAY = 5
+ANSWER_DAYS = 7
 BUDGET_USD = 3
 WORKFLOW = "factory.yml"
 
@@ -28,30 +32,56 @@ def run_name(target: str, issue: int) -> str:
     return f"Factory: {target} issue {issue}"
 
 
+def ago(days: int) -> str:
+    return (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def labels(issue: dict[str, Any]) -> set[str]:
+    return {row["name"] for row in issue["labels"]}
+
+
+def by(row: dict[str, Any], key: str, owner: str) -> bool:
+    """Whether the owner did it in person, not an app in the owner's name."""
+    return (row.get(key) or {}).get("login") == owner and not row.get("performed_via_github_app")
+
+
 def labelled(events: list[dict[str, Any]], owner: str) -> str | None:
     """When the owner set the label last. None when somebody else, an app or an issue form set it."""
     ours = [e for e in events if e["event"] == "labeled" and e["label"]["name"] == LABEL]
-    if not ours or ours[-1].get("performed_via_github_app") or (ours[-1].get("actor") or {}).get("login") != owner:
+    return ours[-1]["created_at"] if ours and by(ours[-1], "actor", owner) else None
+
+
+def answered(comments: list[dict[str, Any]], owner: str, app: str) -> str | None:
+    """When the owner last wrote after a run that stopped. None when the last run did not stop, or nobody answered."""
+    runs = [i for i, c in enumerate(comments) if by_app(c, app)]
+    if not runs or STOPPED not in comments[runs[-1]]["body"]:
         return None
-    return ours[-1]["created_at"]
+    return max((c["created_at"] for c in comments[runs[-1] + 1 :] if by(c, "user", owner)), default=None)
+
+
+def by_app(comment: dict[str, Any], app: str) -> bool:
+    return (comment.get("user") or {}).get("login") == app and MARK in (comment["body"] or "")
 
 
 def why_not(
-    issue: dict[str, Any], events: list[dict[str, Any]], edited: str | None, runs: list[dict[str, Any]], target: str,
-    owner: str,
+    issue: dict[str, Any], events: list[dict[str, Any]], comments: list[dict[str, Any]], edited: str | None,
+    runs: list[dict[str, Any]], name: str, target: dict[str, Any],
 ) -> str:  # fmt: skip
-    """Why this labelled issue does not start, or an empty string. GitHub's times are UTC text and sort as text."""
-    at = labelled(events, owner)
-    if at is None:
-        return "the owner did not set the label"
+    """Why this issue does not start, or an empty string. GitHub's times are UTC text and sort as text."""
+    if NEVER in labels(issue):
+        return f"it has the label {NEVER}"
+    label = labelled(events, target["owner"]) if LABEL in labels(issue) else None
+    answer = answered(comments, target["owner"], target["app_login"])
+    if label is None and answer is None:
+        return "no label by the owner, and no answer by the owner to a run that stopped"
+    at = max(label or "", answer or "")
     if at <= issue["created_at"]:
         return "the label came with the issue"
     renamed = max((e["created_at"] for e in events if e["event"] == "renamed"), default="")
     if max(edited or "", renamed) >= at:
-        return "its text changed after the label"
-    name = run_name(target, issue["number"])
-    if any(r["display_title"] == name and r["created_at"] >= at for r in runs):
-        return "a run has started since the label"
+        return "its text changed after the label or the answer"
+    if any(r["display_title"] == run_name(name, issue["number"]) and r["created_at"] >= at for r in runs):
+        return "a run has started since"
     return ""
 
 
@@ -71,6 +101,14 @@ def last_edit(repo: str, number: int, token: str) -> str | None:
     return said["data"]["repository"]["issue"]["lastEditedAt"]
 
 
+def candidates(issues: GitHub, owner: str) -> list[dict[str, Any]]:
+    """The open issues with the label, and those the owner wrote on in the last days. Oldest first."""
+    recent = issues.pages(f"issues/comments?since={ago(ANSWER_DAYS)}")
+    wrote = {int(c["issue_url"].rsplit("/", 1)[1]) for c in recent if by(c, "user", owner)}
+    rows = issues.pages("issues?state=open&sort=created&direction=asc")
+    return [r for r in rows if "pull_request" not in r and (r["number"] in wrote or LABEL in labels(r))]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--target", required=True)
@@ -80,14 +118,11 @@ def main() -> None:
     issues, factory = GitHub(target["repo"], token), GitHub(os.environ["GITHUB_REPOSITORY"], token)
     answer = factory.call("GET", f"actions/workflows/{WORKFLOW}/runs?per_page=100")
     runs = answer["workflow_runs"]
-    day_ago = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    left = RUNS_A_DAY - sum(r["created_at"] >= day_ago for r in runs)
-    for issue in issues.pages(f"issues?state=open&labels={LABEL}&sort=created&direction=asc"):
+    left = RUNS_A_DAY - sum(r["created_at"] >= ago(1) for r in runs)
+    for issue in candidates(issues, target["owner"]):
         number = issue["number"]
-        if "pull_request" in issue:
-            continue
-        events = issues.pages(f"issues/{number}/events")
-        stop = why_not(issue, events, last_edit(target["repo"], number, token), runs, args.target, target["owner"])
+        events, comments = issues.pages(f"issues/{number}/events"), issues.pages(f"issues/{number}/comments")
+        stop = why_not(issue, events, comments, last_edit(target["repo"], number, token), runs, args.target, target)
         if not stop and left < 1:
             stop = f"{RUNS_A_DAY} runs in the last 24 hours, it waits"
         if stop:

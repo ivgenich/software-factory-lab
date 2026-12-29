@@ -163,12 +163,16 @@ def main() -> None:
         # GitHub reads "::" lines in a log as commands, and this text comes from the agent.
         pause = secrets.token_hex(16)
         print(f"::stop-commands::{pause}")
-        print(f"title: {title}\n\n{body}" if action == "pr" else report.comment(first, detail, run, args.run_url))
+        print(
+            f"title: {title}\n\n{body}"
+            if action == "pr"
+            else report.comment(first, detail, run, args.run_url, action == "stop")
+        )
         if action == "pr":
             print("\nTHE CHANGE\n" + (chosen / "change.patch").read_text("utf-8", "replace"))
         print(f"::{pause}::")
         if page := os.environ.get("GITHUB_STEP_SUMMARY"):
-            text = body if action == "pr" else report.comment(first, detail, run, args.run_url)
+            text = body if action == "pr" else report.comment(first, detail, run, args.run_url, action == "stop")
             patch = (chosen / "change.patch").read_text("utf-8", "replace") if action == "pr" else ""
             Path(page).write_text(summary(action, run["base"], title, text, patch), "utf-8")
         return
@@ -185,7 +189,9 @@ def main() -> None:
         )
         if note.get("visible"):
             detail += f"\n\nWhat you will notice once it is merged and released:\n\n{report.clean(note['note'], 600)}"
-    api.call("POST", f"issues/{issue}/comments", {"body": report.comment(first, detail, run, args.run_url)})
+    api.call(
+        "POST", f"issues/{issue}/comments", {"body": report.comment(first, detail, run, args.run_url, action == "stop")}
+    )
 
 
 if __name__ == "__main__":

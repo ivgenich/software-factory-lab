@@ -1,4 +1,4 @@
-# Starts the factory for an issue the owner gave the label `factory`. Off until the repository variable
+# Starts the factory for an issue the owner gave the label `factory`, or whose stopped run the owner answered. Off until the repository variable
 # FACTORY_AUTOSTART is `on`. By hand it only prints what it would start.
 name: Watch
 

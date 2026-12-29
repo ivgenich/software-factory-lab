@@ -9,7 +9,7 @@ reviewer, and two that write the release note and the lessons) with plain script
 
 | Job | What it does | Secret | Can write to the target |
 | --- | --- | --- | --- |
-| intake | Reads the issue and the owner's comments, picks the open `rc-X.Y.Z` branch | none | no |
+| intake | Reads the issue, the owner's comments and what an earlier run asked, picks the open `rc-X.Y.Z` branch | none | no |
 | triage | An agent without an edit tool looks whether there is something to do and whether it is clear. If not, the run ends with one comment | Claude API key | no |
 | build | One agent writes a proof test and the fix; its changes become a patch | Claude API key | no |
 | verify | Checks the patch, runs its tests on the old and the new code, then the linters | none | no |
@@ -61,14 +61,19 @@ experiment 2, and publishes nothing.
 - The agent's shell commands have no network and cannot see the API key, write to `.git` or `.github/`.
   Claude Code's documentation says this sandbox is not a full security boundary. Set a spend limit on the key.
 
-## Start by label
+## Start by label, and again after an answer
 
 Off. When the repository variable `FACTORY_AUTOSTART` is `on`, `watch.yml` looks every 15 minutes and starts a real run for each
-open issue that has the label `factory`: at most $3 a run and 5 runs in 24 hours. The publish job still waits for approval.
+open issue that has the label `factory`, and for each one where the owner answered a run that stopped: at most $3 a run and
+5 runs in 24 hours. The publish job still waits for approval.
 
-- The label counts only when the owner of the target set it, after the issue was opened. An issue form or an app cannot.
-- A title or body changed after the label does not run until the owner sets the label again.
-- One label is one run. Take it off and set it again for another one.
+- The label and the answer count only when the owner of the target gave them, the label after the issue was opened. An issue form
+  or an app cannot.
+- An answer is any comment by the owner after the comment of the last run, when that run ended without a pull request. It needs no
+  label, and counts for 7 days. The new run reads what the last one asked, too.
+- A title or body changed after the label or the answer does not run until there is a new one.
+- One label or answer is one run. Take the label off and set it again for another one.
+- The label `no-factory` keeps an issue out of all this.
 - Known gap: a text changed in the seconds between this check and `intake` is not noticed. Approval of the result is the last guard.
 
 Start `Watch` by hand to see what it would start, without starting it.
@@ -85,4 +90,4 @@ Start `Watch` by hand to see what it would start, without starting it.
 
 ## Not there yet
 
-The reply that starts a stopped issue again.
+A planner, a classifier, release notes and lessons.
