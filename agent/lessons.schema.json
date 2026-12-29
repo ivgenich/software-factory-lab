@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "lessons"],
+  "properties": {
+    "summary": {"type": "string", "description": "One or two plain sentences: which findings gave a lesson, which did not, and why."},
+    "lessons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "lesson", "finding", "missed"],
+        "properties": {
+          "kind": {"type": "string", "enum": ["test", "rule"]},
+          "lesson": {"type": "string", "description": "The one sentence later agents get, at most 300 characters."},
+          "finding": {"type": "string", "description": "What the reviewer found, in one short sentence."},
+          "missed": {"type": "string", "description": "Why the coder and the checks missed it, in one short sentence."}
+        }
+      }
+    }
+  }
+}

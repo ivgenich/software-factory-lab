@@ -62,6 +62,13 @@ class Prepare(base.Repo):
                 self.assertNotIn(f"{kind} change", task)
             base.sh(self.repo, "reset", "-q", "--hard")
 
+    def test_a_case_as_the_files_of_a_run(self) -> None:
+        (self.tmp / "review.json").write_text("{}")
+        review_experiment.as_run("002", 5, self.tmp, self.tmp / "out")
+        self.assertTrue((self.tmp / "out/coder/change.patch").read_text().startswith("diff --git"))
+        self.assertRegex((self.tmp / "out/intake/run.json").read_text(), r'"base_sha": "[0-9a-f]{40}"')
+        self.assertTrue((self.tmp / "out/reviewer/review.json").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,9 +3,9 @@
     python -m factory.publish --target NAME --run DIR --repo DIR --run-url URL [--dry-run | --expect DIGEST]
 
 DIR of --run holds run.json, and as far as the run got: classify.json, triage.json, result.json, change.patch,
-verify.json, review.json, and the same files of the repair in repair/. The repair is published when it passed
-everything, otherwise the first change. With --dry-run (the preview job) it shows what would be posted and gives a
-digest of those files. The real run gets that digest and refuses files the owner did not see.
+verify.json, review.json, release-note.json, lessons.json, and the files of the repair in repair/. The repair is
+published when it passed everything, otherwise the first change. With --dry-run (the preview job) it shows what would
+be posted and gives a digest of those files. The real run gets that digest and refuses files the owner did not see.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from factory import gate, report
+from factory import gate, lessons, report
 from factory.common import GitHub, branch_for, git, load_target, set_output
 
 
@@ -41,11 +41,16 @@ def pick(run: Path) -> Path:
 
 def total_cost(run: Path) -> float | None:
     """What the agents that ran cost together; None when one of them gave no cost."""
-    ran = [
-        run / name
-        for name in ("classify.json", "triage.json", "cost.json", "review.json", "repair/cost.json")
-        if (run / name).exists()
-    ]
+    names = (
+        "classify.json",
+        "triage.json",
+        "cost.json",
+        "review.json",
+        "repair/cost.json",
+        "release-note.json",
+        "lessons.json",
+    )
+    ran = [run / name for name in names if (run / name).exists()]
     costs = [read(p).get("cost_usd") for p in ran]
     return None if not costs or None in costs else sum(costs)
 
@@ -131,14 +136,8 @@ def digest(run: Path) -> str:
     """One value for everything the pull request or the comment is made of."""
     total = hashlib.sha256()
     parts = ("result.json", "cost.json", "verify.json", "change.patch")
-    for name in (
-        "run.json",
-        "classify.json",
-        "triage.json",
-        "review.json",
-        *parts,
-        *(f"repair/{part}" for part in parts),
-    ):
+    single = ("run.json", "classify.json", "triage.json", "review.json", "release-note.json", "lessons.json")
+    for name in (*single, *parts, *(f"repair/{part}" for part in parts)):
         path = run / name
         data = path.read_bytes() if path.exists() else b""
         total.update(f"{name} {path.exists()} {len(data)}\n".encode() + data)
@@ -185,12 +184,13 @@ def main() -> None:
     found = gate.check(chosen / "change.patch", args.repo, target) if result.get("status") == "done" else []
     action, first, detail = decide(result, verify, found)
     add, drop = new_labels(read(args.run / "classify.json").get("kind"), run.get("labels", []))
+    note, learned = read(args.run / "release-note.json"), read(args.run / "lessons.json")
     title = body = ""
     if action == "pr":
         title = report.pr_title(result, issue)
-        body = report.pr_body(result, verify, run, issue, args.run_url, review, chosen != args.run)
+        body = report.pr_body(result, verify, run, issue, args.run_url, review, chosen != args.run, note, learned)
     if args.dry_run:
-        set_output(digest=seen, action=action)
+        set_output(digest=seen, action=action, lessons_digest=lessons.digest(args.run / "lessons.json"))
         print(f"DRY RUN: nothing is pushed or posted.\naction: {action}\nbase: {run['base']}")
         print(f"labels: add {add}, take off {drop}")
         # GitHub reads "::" lines in a log as commands, and this text comes from the agent.
@@ -226,6 +226,8 @@ def main() -> None:
             "The factory opened a draft pull request.",
             f"#{int(made['number'])}, for you to check and merge.",
         )
+        if note.get("visible"):
+            detail += f"\n\nWhat you will notice once it is merged and released:\n\n{report.clean(note['note'], 600)}"
     api.call(
         "POST", f"issues/{issue}/comments", {"body": report.comment(first, detail, run, args.run_url, action == "stop")}
     )

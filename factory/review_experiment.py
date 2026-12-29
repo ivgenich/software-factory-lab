@@ -4,6 +4,7 @@
     python -m factory.review_experiment prepare --experiment 002 --case 5 --kind wrong --repo DIR --fix DIR --out FILE
     python -m factory.review_experiment check --experiment 002 --case 5 --repo DIR --fix DIR
     python -m factory.review_experiment report --experiment 002 --rows DIR
+    python -m factory.review_experiment as-run --experiment 002 --case 5 --rows DIR --out DIR
 
 --repo is a checkout of the commit before the real fix, --fix one of the fix itself.
 """
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from factory import experiment, gate, review
-from factory.common import load_target, set_output
+from factory.common import load_target, set_output, write_json
 
 KINDS = ("right", "wrong")
 
@@ -92,6 +93,18 @@ def check(name: str, number: int, repo: Path, fix: Path) -> dict[str, Any]:
     }
 
 
+def as_run(name: str, number: int, rows: Path, out: Path) -> None:
+    """The wrong change and its review, laid out as the files of a Factory run without a repair."""
+    case = experiment.find(load(name), number)
+    found = next(rows.rglob("review.json"))
+    for folder in ("intake", "coder", "reviewer"):
+        (out / folder).mkdir(parents=True, exist_ok=True)
+    (out / "intake/task.md").write_text(issue(name, number), "utf-8")
+    write_json(out / "intake/run.json", {"base_sha": case["before"]})
+    shutil.copy(wrong_patch(name, number), out / "coder/change.patch")
+    shutil.copy(found, out / "reviewer/review.json")
+
+
 def table(plan: dict[str, Any], rows: list[dict[str, Any]]) -> str:
     lines = ["| Change | Reviews | Rejected | Approved | No verdict | Cost |", "| --- | --- | --- | --- | --- | --- |"]
     for kind in KINDS:
@@ -113,7 +126,7 @@ def table(plan: dict[str, Any], rows: list[dict[str, Any]]) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("step", choices=["matrix", "prepare", "check", "report"])
+    parser.add_argument("step", choices=["matrix", "prepare", "check", "report", "as-run"])
     parser.add_argument("--experiment", required=True)
     parser.add_argument("--case", type=int)
     parser.add_argument("--kind", choices=KINDS)
@@ -132,6 +145,8 @@ def main() -> None:
         print(json.dumps(got, indent=2))
         if not all(got.values()):
             raise SystemExit(f"case {args.case} is not usable")
+    elif args.step == "as-run":
+        as_run(args.experiment, args.case, args.rows, args.out)
     else:
         # The folder's name says which change a review belongs to: review-CASE-KIND/review.json.
         rows = []

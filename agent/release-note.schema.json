@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["visible", "note", "reason"],
+  "properties": {
+    "visible": {"type": "boolean", "description": "true when a person who uses the product can notice the change."},
+    "note": {"type": "string", "description": "The note, at most 400 characters. Empty when visible is false."},
+    "reason": {"type": "string", "description": "One plain English sentence for the owner: what in the change shows this."}
+  }
+}
