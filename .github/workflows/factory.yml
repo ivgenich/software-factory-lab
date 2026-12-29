@@ -62,7 +62,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue }}
-        run: python3 -m factory.intake --target "$TARGET" --issue "$ISSUE" --out run
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python3 -m factory.intake --target "$TARGET" --issue "$ISSUE" --out run $DRY_RUN
       - id: budget
         name: 2 % classifier, 10 % triage, 35 % coder, 30 % reviewer, 13 % repair, 5 % each for the release note and the lessons
         env:

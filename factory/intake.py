@@ -1,6 +1,6 @@
 """Job 1: read the issue, choose the base branch and write the agent's task.
 
-python -m factory.intake --target NAME --issue N --out DIR
+python -m factory.intake --target NAME --issue N --out DIR [--dry-run]
 """
 
 from __future__ import annotations
@@ -55,15 +55,15 @@ def task_text(issue: dict[str, Any], comments: list[str]) -> str:
     return text + "\n"
 
 
-def problem(issue: dict[str, Any], base: str | None, branches: list[str]) -> str:
-    """Why this issue cannot start, or an empty string."""
+def problem(issue: dict[str, Any], base: str | None, branches: list[str], dry_run: bool = False) -> str:
+    """Why this issue cannot start, or an empty string. A dry run pushes no branch, so an old one is not in its way."""
     if "pull_request" in issue:
         return "this number is a pull request, not an issue"
     if issue["state"] != "open":
         return "the issue is closed"
     if base is None:
         return "there is no open rc-X.Y.Z branch: every one of them is already released"
-    if branch_for(issue["number"]) in branches:
+    if not dry_run and branch_for(issue["number"]) in branches:
         return f"the branch {branch_for(issue['number'])} already exists: delete it to run again"
     return ""
 
@@ -73,6 +73,7 @@ def main() -> None:
     parser.add_argument("--target", required=True)
     parser.add_argument("--issue", required=True, type=int)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     target = load_target(args.target)
     api = GitHub(target["repo"], os.environ["GITHUB_TOKEN"])
@@ -80,7 +81,7 @@ def main() -> None:
     heads = {row["name"]: row["commit"]["sha"] for row in api.pages("branches")}
     tags = [row["name"] for row in api.pages("tags")]
     base = pick_base(list(heads), tags, target["base_branch_pattern"])
-    stop = problem(issue, base, list(heads))
+    stop = problem(issue, base, list(heads), args.dry_run)
     if stop:
         # Nothing was run and nothing was spent: the person who pressed the button reads it in the log.
         raise SystemExit(f"Not started: {stop}.")

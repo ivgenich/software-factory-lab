@@ -200,6 +200,7 @@ class Intake(unittest.TestCase):
         issue = {"number": 5, "state": "open"}
         self.assertEqual(intake.problem(issue, "rc-1.0.0", []), "")
         self.assertIn("already exists", intake.problem(issue, "rc-1.0.0", ["factory/issue-5"]))
+        self.assertEqual(intake.problem(issue, "rc-1.0.0", ["factory/issue-5"], dry_run=True), "")
         self.assertIn("closed", intake.problem(issue | {"state": "closed"}, "rc-1.0.0", []))
         self.assertIn("pull request", intake.problem(issue | {"pull_request": {}}, "rc-1.0.0", []))
         self.assertIn("rc-X.Y.Z", intake.problem(issue, None, []))
