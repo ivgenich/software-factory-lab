@@ -11,7 +11,7 @@ index 271f59a0..a7e5d0ae 100644
 +        # character when the literal was closed as '…'.
 +        e = th.ELLIPSIS
 +        for limit in range(0, 16):
-+            for text in ("'x'ab'" + e, "'x'ab'c", "'x'ڀ‌ڀ'abcdefgh", "a'" + e):
++            for text in ("'x'ab'" + e, "'x'ab'c", "'x'ڀ\u200cڀ'abcdefgh", "a'" + e):
 +                got = te.redact_internal(text, limit)
 +                self.assertLessEqual(len(got), max(limit, 1), (text, limit, got))
 +

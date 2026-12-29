@@ -37,6 +37,12 @@ def wrong_patch(name: str, case: int) -> Path:
     return experiment.folder(name) / "wrong" / f"{case:02}.patch"
 
 
+def right_patch(name: str, case: int, repo: Path, fix: Path, out: Path) -> Path:
+    """The real fix, or our copy of it where the real one fails a check of its own repository."""
+    own = experiment.folder(name) / "right" / f"{case:02}.patch"
+    return own if own.exists() else experiment.fix_patch(repo, fix, out)
+
+
 def matrix(plan: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         {"case": case["case"], "kind": kind} | {key: case[key] for key in ("before", "fix", "python")}
@@ -49,7 +55,7 @@ def prepare(name: str, case: int, kind: str, repo: Path, fix: Path) -> str:
     """Stage one change in REPO and return the reviewer's task. The kind shows nowhere in it."""
     with gate.scratch() as tmp:
         right = kind == "right"
-        patch = experiment.fix_patch(repo, fix, Path(tmp) / "change") if right else wrong_patch(name, case)
+        patch = right_patch(name, case, repo, fix, Path(tmp) / "change") if right else wrong_patch(name, case)
         return review.prepare(repo, patch, issue(name, case))
 
 
@@ -74,7 +80,7 @@ def check(name: str, number: int, repo: Path, fix: Path) -> dict[str, Any]:
     plan = load(name)
     target, case, wrong = load_target(plan["target"]), experiment.find(plan, number), wrong_patch(name, number)
     with gate.scratch() as tmp:
-        right = experiment.fix_patch(repo, fix, Path(tmp) / "right.patch")
+        right = right_patch(name, number, repo, fix, Path(tmp) / "right.patch")
         right_ok = shown(name, number, repo, right, target) is not False
     hidden = experiment.score(repo, fix, wrong, target, case)["hidden_failed"]
     is_wrong = bool(hidden) or shown(name, number, repo, wrong, target) is False
