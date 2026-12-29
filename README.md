@@ -25,7 +25,7 @@ reviewer, and two that write the release note and the lessons) with plain script
 
 The reviewer cannot stop a change: when the repair does not pass, the first change goes into the pull request with the open
 problems listed. [Experiment 2](experiments/002/README.md) says why. In [experiment 8](experiments/008/README.md) the repair made 9 of 10 wrong changes
-right; whether it can break a right one is not measured yet.
+right and broke none of the six right ones it got.
 
 The kind also gives the issue its label (`bug`, `enhancement`, `question` or `duplicate`), after the same approval.
 

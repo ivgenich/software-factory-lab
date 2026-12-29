@@ -1,6 +1,6 @@
 """An experiment on the reviewer's tests and on the repair round, with the right and wrong changes of an earlier one.
 
-    python -m factory.proof_experiment matrix --experiment 008
+    python -m factory.proof_experiment matrix --experiment 008 [--round first]
     python -m factory.proof_experiment patch --experiment 008 --case 5 --kind wrong --repo DIR --fix DIR --out FILE
     python -m factory.proof_experiment task --experiment 008 --case 5 --repo DIR --patch FILE --review FILE \\
         --proof FILE --out FILE
@@ -26,9 +26,12 @@ from factory.common import load_target, set_output, write_json
 from factory.publish import read
 
 
-def matrix(plan: dict[str, Any]) -> list[dict[str, Any]]:
-    """The wrong changes first: when the round's stop is reached, the missing ones are right changes."""
-    rows = review_experiment.matrix(review_experiment.load(plan["changes_from"]))
+def matrix(plan: dict[str, Any], name: str = "first") -> list[dict[str, Any]]:
+    """The wrong changes first: when the round's stop is reached, the missing ones are right changes. A round with
+    from_run takes the reviews of that run and only repairs the changes it names."""
+    rows, wanted = review_experiment.matrix(review_experiment.load(plan["changes_from"])), plan["rounds"][name]
+    if "cases" in wanted:
+        rows = [row for row in rows if row["kind"] == wanted["kind"] and row["case"] in wanted["cases"]]
     return sorted(rows, key=lambda row: (row["kind"] != "wrong", row["case"]))
 
 
@@ -99,6 +102,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("step", choices=["matrix", "patch", "task", "grade", "report"])
     parser.add_argument("--experiment", required=True)
+    parser.add_argument("--round", default="first")
     parser.add_argument("--case", type=int)
     parser.add_argument("--kind", choices=review_experiment.KINDS)
     for name in ("--repo", "--fix", "--patch", "--review", "--proof", "--run", "--rows", "--out"):
@@ -106,11 +110,13 @@ def main() -> None:
     args = parser.parse_args()
     plan = experiment.load(args.experiment)
     if args.step == "matrix":
-        repo, wanted = load_target(plan["target"])["repo"], plan["rounds"]["first"]
+        repo, wanted = load_target(plan["target"])["repo"], plan["rounds"][args.round]
         if f"{experiment.READY}\n" not in (experiment.folder(args.experiment) / "prediction.md").read_text("utf-8"):
             raise SystemExit("Not started: there is no prediction.")
-        set_output(matrix=json.dumps(matrix(plan)), parallel=str(wanted["parallel"]), cap=str(plan["cap_usd"]))
-        set_output(repo=repo, target=plan["target"])
+        set_output(
+            matrix=json.dumps(matrix(plan, args.round)), parallel=str(wanted["parallel"]), cap=str(plan["cap_usd"])
+        )
+        set_output(repo=repo, target=plan["target"], from_run=str(wanted.get("from_run", "")))
     elif args.step == "patch":
         patch(plan, args.case, args.kind, args.repo, args.fix, args.out)
     elif args.step == "task":

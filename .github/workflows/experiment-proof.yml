@@ -1,7 +1,7 @@
 # Do the reviewer's tests show what it reports, and does the repair round solve it? No key to any target repository,
 # and nothing is published. What the agents wrote runs only in the jobs without the model's key.
 name: Proof experiment
-run-name: "Proof experiment ${{ inputs.experiment }}"
+run-name: "Proof experiment ${{ inputs.experiment }}, round ${{ inputs.round }}"
 
 on:
   workflow_dispatch:
@@ -10,6 +10,10 @@ on:
         description: Folder in experiments/
         type: choice
         options: ["008"]
+      round:
+        description: "first: reviews and repairs. right: only the repairs the first round did not reach"
+        type: choice
+        options: [first, right]
 
 permissions: {}
 
@@ -19,6 +23,7 @@ concurrency:
 
 env:
   EXPERIMENT: ${{ inputs.experiment }}
+  ROUND: ${{ inputs.round }}
   PYTHONDONTWRITEBYTECODE: "1"
   CLAUDE_CODE_VERSION: "2.1.352"
 
@@ -38,15 +43,17 @@ jobs:
       repo: ${{ steps.plan.outputs.repo }}
       target: ${{ steps.plan.outputs.target }}
       cap: ${{ steps.plan.outputs.cap }}
+      from_run: ${{ steps.plan.outputs.from_run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: plan
-        run: python3 -m factory.proof_experiment matrix --experiment "$EXPERIMENT"
+        run: python3 -m factory.proof_experiment matrix --experiment "$EXPERIMENT" --round "$ROUND"
 
   reviewer:
     needs: plan
+    if: ${{ !needs.plan.outputs.from_run }}
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.plan.outputs.parallel) }}
@@ -90,7 +97,7 @@ jobs:
       - name: Is there budget left?
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: PYTHONPATH=factory python3 -m factory.experiment room --experiment "$EXPERIMENT" --round first
+        run: PYTHONPATH=factory python3 -m factory.experiment room --experiment "$EXPERIMENT" --round "$ROUND"
       # Afterwards nothing on this machine says which kind of change it is, or what the real fix was.
       - name: The change, staged
         env:
@@ -129,7 +136,7 @@ jobs:
   # A script runs the reviewer's tests on the change. A review that did not start or gave no answer ends its row here.
   prove:
     needs: [plan, reviewer]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && !needs.plan.outputs.from_run }}
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -205,6 +212,8 @@ jobs:
         with:
           name: proved-${{ matrix.run.case }}-${{ matrix.run.kind }}
           path: run
+          run-id: ${{ needs.plan.outputs.from_run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Only a rejected change goes on
         id: wanted
         run: echo "go=$(jq -r '.verdict == "reject"' run/review.json)" >>"$GITHUB_OUTPUT"
@@ -237,7 +246,7 @@ jobs:
         if: ${{ steps.wanted.outputs.go == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: PYTHONPATH=factory python3 -m factory.experiment room --experiment "$EXPERIMENT" --round first
+        run: PYTHONPATH=factory python3 -m factory.experiment room --experiment "$EXPERIMENT" --round "$ROUND"
       # Afterwards nothing on this machine says which kind of change it is, or what the real fix was.
       - name: Its task
         if: ${{ steps.wanted.outputs.go == 'true' }}
@@ -287,6 +296,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      actions: read
     env:
       TARGET: ${{ needs.plan.outputs.target }}
       CASE: ${{ matrix.run.case }}
@@ -296,6 +306,8 @@ jobs:
         with:
           name: proved-${{ matrix.run.case }}-${{ matrix.run.kind }}
           path: run
+          run-id: ${{ needs.plan.outputs.from_run || github.run_id }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
