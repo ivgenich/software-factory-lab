@@ -58,6 +58,28 @@ def reviewed(review: dict[str, Any], repaired: bool) -> list[str]:
     return [first, "", *([bullets(rows, "")] if rows else [])]
 
 
+def release_note(note: dict[str, Any]) -> list[str]:
+    if note.get("visible") is None:
+        return ["No answer, so there is no note. Write one if users will notice the change."]
+    if not note["visible"]:
+        return [f"None: users will not notice this change. {line(note['reason'])}"]
+    return [clean(note["note"], 600), "", f"Why it says so: {line(note['reason'])}"]
+
+
+def lessons(found: dict[str, Any]) -> list[str]:
+    """What later runs should learn from what the checks missed. Only proposed here: nothing follows them yet."""
+    if not found.get("answered"):
+        return ["No answer, so nothing is proposed."]
+    rows = []
+    for row in found["lessons"]:
+        rows += [
+            f"- **{row['kind']}**: {line(row['lesson'], 400)}",
+            f"  - Found: {line(row['finding'])}",
+            f"  - Why it was missed: {line(row['missed'])}",
+        ]
+    return [clean(found["summary"], 600), "", *(rows or ["No lesson proposed."])]
+
+
 def pr_body(
     result: dict[str, Any],
     verify: dict[str, Any],
@@ -66,6 +88,8 @@ def pr_body(
     run_url: str,
     review: dict[str, Any],
     repaired: bool,
+    note: dict[str, Any],
+    learned: dict[str, Any],
 ) -> str:
     needs = [f"| {line(r['requirement'])} | {line(r['test']) or 'no test'} |" for r in result.get("requirements", [])]
     proof = [f"| `{p['module']}` | {'yes' if p['fails_before'] else 'NO'} | {passes(p)} |" for p in verify["proof"]]
@@ -80,6 +104,10 @@ def pr_body(
             "## Linked issue",
             "",
             f"For #{issue}. The factory never closes an issue or merges.",
+            "",
+            "## Release note, for users",
+            "",
+            *release_note(note),
             "",
             "## Requirement and the test that proves it",
             "",
@@ -107,6 +135,7 @@ def pr_body(
             "",
             *reviewed(review, repaired),
             "",
+            *(["## Proposed lessons", "", *lessons(learned), ""] if review.get("verdict") == "reject" else []),
             f"Agents wrote this and no person has read it yet. Cost: {money(run)}. [Run]({run_url})",
         ]
     )

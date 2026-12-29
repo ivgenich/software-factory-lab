@@ -3,6 +3,7 @@
   "owner": "ivgenich",
   "python": "3.14",
   "rules_file": "AGENTS.md",
+  "release_note_language": "English",
   "setup": [
     [
       "python",

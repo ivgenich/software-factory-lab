@@ -3,27 +3,35 @@
 # Needs ANTHROPIC_API_KEY. BUDGET_USD and MODEL can be set; the turn limit is a second brake.
 # PROMPT=single gives the short prompt an experiment compares with, without the notes on the target.
 # PROMPT=reviewer and PROMPT=triage run those agents: no edit tool, and their own answer forms.
+# PROMPT=release-note and PROMPT=lessons can only read files: their task holds the change.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 target=$1 repo=$2 task=$(realpath "$3") answer=$(realpath -m "$4")
-notes=$here/../targets/$target.md
+notes=$here/../targets/$target.md lessons=$here/../targets/$target.lessons.md
 rules_file=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["rules_file"])' "$here/../targets/$target.json")
 prompt=${PROMPT:-coder}
 schema=$here/result.schema.json tools=Bash,Read,Edit
 edits=yes
 if [ "$prompt" = reviewer ] || [ "$prompt" = triage ]; then
 	schema=$here/$prompt.schema.json tools=Bash,Read edits=no
+elif [ "$prompt" = release-note ] || [ "$prompt" = lessons ]; then
+	schema=$here/$prompt.schema.json tools=Read edits=no
 fi
 rules=$(mktemp)
 trap 'rm -f "$rules"' EXIT
 {
 	cat "$here/$prompt.md"
-	if [ "$prompt" != single ]; then
+	if [ "$prompt" != single ] && [ "$prompt" != release-note ]; then
 		echo
 		cat "$notes"
+		# What the owner accepted from the lessons agent.
+		if [ -f "$lessons" ]; then echo && cat "$lessons"; fi
 	fi
-	printf '\n# The repository rules\n\n'
-	cat "$repo/$rules_file"
+	# The release note is for users: the rules for programmers would only cost money there.
+	if [ "$prompt" != release-note ]; then
+		printf '\n# The repository rules\n\n'
+		cat "$repo/$rules_file"
+	fi
 } >"$rules"
 cd "$repo"
 # "Edit(./**)" would follow the agent's cd and refuse files outside that folder; "//" starts an absolute path.

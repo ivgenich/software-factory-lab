@@ -1,7 +1,7 @@
 # software-factory-lab
 
-One GitHub issue in, one draft pull request or one comment out. Three Claude agents (triage, a coder and a
-reviewer) with plain scripts around them, started by hand. Its first real run turned
+One GitHub issue in, one draft pull request or one comment out. Claude agents (triage, a coder, a
+reviewer, and two that write the release note and the lessons) with plain scripts around them, started by hand. Its first real run turned
 [an issue](https://github.com/ivgenich/coach-mcp-for-garmin/issues/47) into
 [a draft pull request](https://github.com/ivgenich/coach-mcp-for-garmin/pull/48) for about $0.27, before there was a reviewer.
 
@@ -15,8 +15,11 @@ reviewer) with plain scripts around them, started by hand. Its first real run tu
 | verify | Checks the patch, runs its tests on the old and the new code, then the linters | none | no |
 | review | A second agent tries to break a change that passed. It sees the issue and the change, not what the coder says | Claude API key | no |
 | repair | Only when the reviewer showed a problem: the coder gets the findings once, and `verify` runs again | Claude API key | no |
+| release-note | An agent that can only read files says in plain words what users will notice, or that they will notice nothing | Claude API key | no |
+| lessons | Only when the reviewer showed a problem: an agent that can only read files proposes a rule or a test that would have caught it earlier | Claude API key | no |
 | preview | Shows the pull request and the whole change on the run's page | none | no |
 | publish | Waits for the owner's approval, checks that these are the files the preview showed and checks the patch again, then opens one draft pull request or writes one comment | GitHub App key | yes |
+| propose-lessons | After publishing: puts the proposed lessons in a draft pull request to this repository | none | no, only here |
 
 The reviewer cannot stop a change: when the repair does not pass, the first change goes into the pull request with the open
 problems listed. [Experiment 2](experiments/002/README.md) says why.
@@ -25,6 +28,19 @@ Triage without an answer does not stop a run. [Experiment 3](experiments/003/REA
 
 The publish job runs no code the agents wrote. Nothing here merges or closes an issue.
 A run that `intake` refuses (closed issue, no open rc branch, branch already there) only fails with the reason in its log.
+
+## Release note and lessons
+
+The release note goes into the pull request and into the comment on the issue, where the person who asked reads it. The changelog
+entry stays the coder's. `release_note_language` in the target's `.json` sets the language.
+
+A lesson is one line in `targets/NAME.lessons.md`, which every later agent on that target gets. It gets there only when the owner
+merges the lessons pull request, because its text began with a public issue: without a person in between, one bad issue could give
+orders to every later run. Experiments started after a lesson was merged use it too, so compare them only with each other.
+
+When Actions may not open pull requests here (Settings, Actions, General), the job gives a link that opens it by hand.
+`Try notes` runs the two agents again on the files of an earlier run, or on a wrong change of
+experiment 2, and publishes nothing.
 
 ## Folders
 
@@ -38,7 +54,8 @@ A run that `intake` refuses (closed issue, no open rc branch, branch already the
 
 ## Limits
 
-- `budget_usd` of a run (5): 10 % for triage, 40 % for the coder, 30 % for the reviewer, the rest for a repair. With less than about
+- `budget_usd` of a run (5): 10 % for triage, 35 % for the coder, 30 % for the reviewer, 15 % for a
+  repair, 5 % each for the release note and the lessons. With less than about
   $3 the reviewer can run out before it answers; the pull request then says that nobody reviewed it. `MAX_TURNS` (120) in
   `agent/run.sh` and 45 minutes for each agent. The budget is Claude Code's own estimate, so a bill can go a little past it.
 - The agent's shell commands have no network and cannot see the API key, write to `.git` or `.github/`.
