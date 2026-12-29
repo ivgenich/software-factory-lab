@@ -1,0 +1,24 @@
+{
+  "target": "coach-mcp-for-garmin",
+  "changes_from": "002",
+  "own": [
+    {
+      "case": 47,
+      "before": "2f379eb6b6e0a9cf81e866dd5d8c01f05f11ac90",
+      "fix": "949638ffa7205e0a5cd2f9b8691ab00192f3c518",
+      "python": "3.14"
+    },
+    {
+      "case": 49,
+      "before": "949638ffa7205e0a5cd2f9b8691ab00192f3c518",
+      "fix": "4552369c297bbe0aaf99b1cea0a44e3f857ac5a0",
+      "python": "3.14"
+    },
+    {
+      "case": 50,
+      "before": "4552369c297bbe0aaf99b1cea0a44e3f857ac5a0",
+      "fix": "67d908dcbab1ade64f6537d6ac8ed48a59bbb2a0",
+      "python": "3.14"
+    }
+  ]
+}

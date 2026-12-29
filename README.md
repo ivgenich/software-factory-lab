@@ -13,7 +13,7 @@ reviewer, and two that write the release note and the lessons) with plain script
 | classify | One question to a small model without tools: what kind of issue is this? A duplicate of an open issue ends the run with one comment, a reply that only says thanks ends it without one | Claude API key | no |
 | triage | An agent without an edit tool looks whether there is something to do and whether it is clear. If not, the run ends with one comment | Claude API key | no |
 | build | One agent writes a proof test and the fix; its changes become a patch | Claude API key | no |
-| verify | Checks the patch, runs its tests on the old and the new code, then the linters | none | no |
+| verify | Checks the patch, runs its tests on the old and the new code, then the linters. A change that passed is then broken on purpose, to see [what its tests do not notice](experiments/007/README.md); that is only information | none | no |
 | review | A second agent tries to break a change that passed. It sees the issue and the change, not what the coder says | Claude API key | no |
 | repair | Only when the reviewer showed a problem: the coder gets the findings once, and `verify` runs again | Claude API key | no |
 | release-note | An agent that can only read files says in plain words what users will notice, or that they will notice nothing | Claude API key | no |

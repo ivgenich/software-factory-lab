@@ -11,10 +11,11 @@ from __future__ import annotations
 import argparse
 import re
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
-from factory import gate
+from factory import gate, mutate
 from factory.common import git, load_target, set_output, write_json
 
 TIMEOUT = 600
@@ -22,27 +23,30 @@ TAIL = 1500  # how much of a command's output goes to the log
 FAILED = re.compile(r"^(?:FAIL|ERROR): (.+)$", re.MULTILINE)
 
 
-def run(command: list[str], cwd: Path) -> tuple[bool, str]:
+def run(command: list[str], cwd: Path, timeout: float = TIMEOUT) -> tuple[bool, str]:
     try:
         done = subprocess.run(
-            command, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=TIMEOUT, check=False
+            command, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=timeout, check=False
         )
     except subprocess.TimeoutExpired:
-        return False, f"stopped after {TIMEOUT} seconds"
+        return False, f"stopped after {timeout:.0f} seconds"
     except FileNotFoundError:
         return False, f"{command[0]} is not installed"
     return done.returncode == 0, done.stdout + done.stderr
 
 
-def run_tests(modules: list[str], repo: Path, target: dict[str, Any]) -> dict[str, set[str] | None]:
+def run_tests(
+    modules: list[str], repo: Path, target: dict[str, Any], timeout: float = TIMEOUT, quiet: bool = False
+) -> dict[str, set[str] | None]:
     """The failed tests of each module; empty when it passes, None when it did not run to its end."""
     results: dict[str, set[str] | None] = {}
     for module in modules:
         command = [part.replace("{name}", Path(module).name) for part in target["test_command"]]
-        passed, output = run(command, repo / target["test_cwd"])
+        passed, output = run(command, repo / target["test_cwd"], timeout)
         ended = output.rstrip().rsplit("\n", 1)[-1].startswith("FAILED (")
         results[module] = set() if passed else (set(FAILED.findall(output)) or None) if ended else None
-        print(f"--- {module}: {'pass' if passed else 'fail'}\n{output[-TAIL:]}")
+        if not quiet:
+            print(f"--- {module}: {'pass' if passed else 'fail'}\n{output[-TAIL:]}")
     return results
 
 
@@ -64,6 +68,16 @@ def prove(module: str, before: set[str] | None, after: set[str] | None, old: set
     return {"module": module, "fails_before": fails, "passes_after": passes, "failed_already": known}
 
 
+def strength(tests: list[str], code: list[str], repo: Path, target: dict[str, Any], seconds: float) -> dict[str, Any]:
+    """The proof against small breaks in the change. It decides nothing: its own failure is only noted."""
+    limit = max(20.0, 5 * seconds)  # a break can make a loop endless
+    try:
+        return mutate.strength(repo, code, lambda: run_tests(tests, repo, target, limit, quiet=True))
+    except Exception as error:  # whatever goes wrong here, the change was already judged
+        print(f"--- the breaks: {type(error).__name__}: {error}")
+        return {"error": type(error).__name__}
+
+
 def verify(patch: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
     report: dict[str, Any] = {"gate": gate.check(patch, repo, target), "proof": [], "checks": [], "ok": False}
     if report["gate"]:
@@ -79,7 +93,9 @@ def verify(patch: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
             git("restore", "--source=HEAD", "--worktree", "--", file["path"], cwd=repo)
     before = run_tests(tests, repo, target)
     git("restore", "--worktree", "--", ".", cwd=repo)
+    start = time.monotonic()
     after = run_tests(tests, repo, target)
+    seconds = time.monotonic() - start
     suspects = [f["path"] for f in files if f["path"] in tests and f["status"] == "M" and after[f["path"]]]
     old = old_failures(suspects, files, repo, target) if suspects else {}
     report["proof"] = [prove(t, before[t], after[t], old.get(t) or set()) for t in tests]
@@ -89,6 +105,10 @@ def verify(patch: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
         report["checks"].append({"command": " ".join(command), "passed": passed})
     proven = any(p["fails_before"] for p in report["proof"]) and all(p["passes_after"] for p in report["proof"])
     report["ok"] = proven and all(c["passed"] for c in report["checks"])
+    if report["ok"]:
+        still_there = [f["path"] for f in code if f["status"] != "D"]
+        report["strength"] = strength(tests, still_there, repo, target, seconds)
+        print(f"--- the breaks: {report['strength']}")
     return report
 
 

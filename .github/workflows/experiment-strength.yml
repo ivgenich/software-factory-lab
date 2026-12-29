@@ -1,0 +1,101 @@
+# Do the proof tests notice small breaks in the change they prove? No AI, no secret, so it costs nothing.
+name: Strength experiment
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - factory/mutate.py
+      - factory/strength_experiment.py
+      - experiments/007/cases.json
+      - .github/workflows/experiment-strength.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: strength-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      repo: ${{ steps.plan.outputs.repo }}
+      target: ${{ steps.plan.outputs.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: python3 -m factory.strength_experiment matrix --experiment 007
+
+  change:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.run.case }} ${{ matrix.run.kind }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: factory
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.plan.outputs.repo }}
+          ref: ${{ matrix.run.before }}
+          path: target
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.plan.outputs.repo }}
+          ref: ${{ matrix.run.fix }}
+          path: fix
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.run.python }}
+      - name: What the target's tests need
+        env:
+          TARGET: ${{ needs.plan.outputs.target }}
+        run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
+      - name: The proof, and the breaks
+        env:
+          CASE: ${{ matrix.run.case }}
+          KIND: ${{ matrix.run.kind }}
+        run: |
+          PYTHONPATH=factory python -m factory.strength_experiment run --experiment 007 --case "$CASE" --kind "$KIND" \
+            --repo target --fix fix --out "rows/$CASE-$KIND.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: row-${{ matrix.run.case }}-${{ matrix.run.kind }}
+          path: rows
+
+  report:
+    needs: change
+    if: ${{ !cancelled() && needs.change.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: row-*
+          path: rows
+      - run: python3 -m factory.strength_experiment report --experiment 007 --rows rows
