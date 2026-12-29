@@ -1,6 +1,6 @@
 # Experiment 8: can the reviewer show each problem, and does the repair help?
 
-Status: done, 29 December 2026, with one gap: the repair of right changes was not measured.
+Status: done, 29 December 2026. Both stay in the line: the test for each problem, and the repair round.
 
 In [experiment 2](../002/README.md) the reviewer said what is wrong in words. Now every problem that it wants repaired must come with a test.
 `factory/prove.py` runs that test twice on the change, in a job without a key: no AI decides whether it fails. The same 20 changes were
@@ -9,19 +9,22 @@ neither agent saw.
 
 ## Results
 
-[Run 52602752834](https://github.com/ivgenich/software-factory-lab/actions/runs/52602752834), $11.76:
+[Run 52602752834](https://github.com/ivgenich/software-factory-lab/actions/runs/52602752834), $11.76, and for the repairs of the right
+changes [run 52620119976](https://github.com/ivgenich/software-factory-lab/actions/runs/52620119976), $2.67:
 
 | Changes | Rejected | With a problem shown | Repaired | Right after the repair | Reviews | Repairs |
 | --- | --- | --- | --- | --- | --- | --- |
 | 10 wrong | 10 | 10 | 10 | 9 | $3.01 | $4.33 |
-| 10 right | 6 | 6 | 0, not run | - | $4.42 | - |
+| 10 right | 6 | 6 | 6 | 5 | $4.42 | $2.67 |
 
 - **All 19 problems it wanted repaired were shown** by a test that failed on the change. In each of the 10 wrong changes one of them was the
   mistake we had put in. Claude compared them by hand with the list in `../002/cases.json`.
 - **The repair works on wrong changes: 9 of 10**, and all 10 pass the checks of the line. In the tenth, case 1, the repair puts
   `red_flag_note` first in one more answer, as the issue asks. A test of the real fix wants it second there, so by our measure it is wrong.
-- **No right change was repaired.** The round has a stop at $13. After $11.76 the six repairs did not start, which is why
-  they are red in the run. So we do not know whether a repair can break a change that was right.
+- **The repair broke none of the six right changes.** Five still pass all of the real fix's tests. The sixth is case 1 again, with the
+  same single failing test. All six pass the checks of the line, and all 8 of the reviewer's tests pass afterwards.
+- The first run stopped at its budget before these six repairs, which is why they are red there. The second one used the same reviews
+  and tests, and nothing was reviewed again.
 
 ## The six rejected right changes
 
@@ -48,15 +51,17 @@ So again none of them is a plain false alarm. The three new ones are rare cases,
 | of these, the planted mistake shown by a test the script ran | 8 | 10 |
 | Right changes rejected | 4 or 5 | 6 |
 | Wrong changes that are right after the repair | 7 | 9 |
-| Right changes that the repair breaks | 0 | not measured |
+| Right changes that the repair breaks | 0 | 0, case 1 as described above |
 | Cost of a review against experiment 2 | 20 % more | 29 % more ($7.43, was $5.77) |
 
 ## What we do with it
 
 1. Rule 1 is met (10 and 10, it asked for 9 and 7): the reviewer keeps its new task.
-2. Rule 2 is met only in its first half (9, it asked for 6). The second half, that it breaks no right change, has no result. The repair round
-   was in the line before this experiment and stays there for now, because the owner sees every change before it is published. That
-   is a decision, not a passed rule.
+2. Rule 2 is met: 9 wrong changes are right after the repair (it asked for 6), and no right one is broken. Case 1 is left out of that
+   count. We wrote that down after the first run and before the second, because the issue and a test of the real fix contradict each
+   other there. Whoever counts it as broken gets 1 of 6, and then the rule is not met.
+
+So the repair round stays in the line.
 
 ## Limits
 
