@@ -1,22 +1,26 @@
 """Job 4: the only job that can write to the target repository. It runs no code from the patch.
 
-    python -m factory.publish --target NAME --run DIR --repo DIR --run-url URL [--dry-run]
+    python -m factory.publish --target NAME --run DIR --repo DIR --run-url URL [--dry-run | --expect DIGEST]
 
 DIR of --run holds run.json, and as far as the run got: result.json, change.patch, verify.json.
+With --dry-run (the preview job) it shows what would be posted and gives a digest of those files. The real run gets
+that digest and refuses files the owner did not see.
 """
 
 from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
+import re
 import secrets
 from pathlib import Path
 from typing import Any
 
 from factory import gate, report
-from factory.common import GitHub, branch_for, git, load_target
+from factory.common import GitHub, branch_for, git, load_target, set_output
 
 
 def read(path: Path) -> dict[str, Any]:
@@ -72,6 +76,35 @@ def push(repo: Path, branch: str, message: str, token: str, slug: str) -> None:
     git("push", f"https://github.com/{slug}.git", f"HEAD:refs/heads/{branch}", cwd=repo, env=env)
 
 
+SUMMARY_LIMIT = 900_000  # GitHub shows at most 1 MiB for one step
+
+
+def digest(run: Path) -> str:
+    """One value for everything the pull request or the comment is made of."""
+    total = hashlib.sha256()
+    for name in ("run.json", "result.json", "cost.json", "verify.json", "change.patch"):
+        path = run / name
+        data = path.read_bytes() if path.exists() else b""
+        total.update(f"{name} {path.exists()} {len(data)}\n".encode() + data)
+    return total.hexdigest()
+
+
+def summary(action: str, base: str, title: str, text: str, patch: str) -> str:
+    """The run's summary page. The patch sits in a fence longer than any row of backticks in it."""
+    what = f"open a draft pull request to `{base}`" if action == "pr" else "write one comment on the issue"
+    parts = [f"# Waiting for your approval: {what}", ""]
+    if action == "pr":
+        parts += [f"**{title}**", ""]
+    parts += [text, ""]
+    if action == "pr":
+        fence = "`" * (max([2, *(len(row) for row in re.findall("`+", patch))]) + 1)
+        shown = (
+            patch if len(patch.encode()) <= SUMMARY_LIMIT // 2 else "Too long to show here: read it in the job's log."
+        )
+        parts += ["# The whole change", "", f"{fence}diff", shown.rstrip("\n"), fence, ""]
+    return "\n".join(parts)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--target", required=True)
@@ -79,7 +112,11 @@ def main() -> None:
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--run-url", required=True)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--expect", default="")
     args = parser.parse_args()
+    seen = digest(args.run)
+    if not args.dry_run and seen != args.expect:
+        raise SystemExit("Not published: these are not the files the preview showed.")
     target = load_target(args.target)
     run = read(args.run / "run.json")
     result, verify = read(args.run / "result.json"), read(args.run / "verify.json")
@@ -93,6 +130,7 @@ def main() -> None:
         title = report.pr_title(result, issue)
         body = report.pr_body(result, verify, run, issue, args.run_url)
     if args.dry_run:
+        set_output(digest=seen)
         print(f"DRY RUN: nothing is pushed or posted.\naction: {action}\nbase: {run['base']}")
         # GitHub reads "::" lines in a log as commands, and this text comes from the agent.
         pause = secrets.token_hex(16)
@@ -101,6 +139,10 @@ def main() -> None:
         if action == "pr":
             print("\nTHE CHANGE\n" + (args.run / "change.patch").read_text("utf-8", "replace"))
         print(f"::{pause}::")
+        if page := os.environ.get("GITHUB_STEP_SUMMARY"):
+            text = body if action == "pr" else report.comment(first, detail, run, args.run_url)
+            patch = (args.run / "change.patch").read_text("utf-8", "replace") if action == "pr" else ""
+            Path(page).write_text(summary(action, run["base"], title, text, patch), "utf-8")
         return
     api = GitHub(target["repo"], os.environ["FACTORY_TOKEN"])
     if action == "pr":

@@ -179,7 +179,7 @@ class Report(unittest.TestCase):
 
 
 class Publish(Repo):
-    def go(self, result: dict, verdict: dict, files: dict[str, str | None], dry: bool = True) -> str:
+    def go(self, result: dict, verdict: dict, files: dict[str, str | None], dry: bool = True, expect: str = "") -> str:
         run = self.tmp / "run"
         run.mkdir()
         self.patch(files).rename(run / "change.patch")
@@ -202,7 +202,12 @@ class Publish(Repo):
             "https://e/1",
         ]
         out = io.StringIO()
-        with mock.patch.object(sys, "argv", argv + ["--dry-run"] * dry), contextlib.redirect_stdout(out):
+        with (
+            mock.patch.object(
+                sys, "argv", argv + (["--dry-run"] if dry else ["--expect", expect or publish.digest(run)])
+            ),
+            contextlib.redirect_stdout(out),
+        ):
             publish.main()
         return out.getvalue()
 
@@ -217,6 +222,20 @@ class Publish(Repo):
         pause = out.split("::stop-commands::")[1].split("\n")[0]
         self.assertLess(out.index("::stop-commands::"), out.index("::warning::hi"))
         self.assertTrue(out.endswith(f"::{pause}::\n"))
+
+    def test_the_preview_shows_the_whole_change(self) -> None:
+        page = self.tmp / "page.md"
+        with mock.patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": str(page)}):
+            out = self.go(self.DONE, self.OK, self.GOOD | {"docs/a.md": "```\ncode\n```\n"})
+        self.assertRegex(out, r"digest=[0-9a-f]{64}\n")
+        text = page.read_text()
+        self.assertIn("open a draft pull request to `rc-1.4.10`", text)
+        self.assertIn("+    return a + b", text)
+        self.assertEqual(text.count("\n````"), 2)  # opened and closed by a fence the patch cannot close
+
+    def test_other_files_than_the_preview_showed_are_refused(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "not the files the preview showed"):
+            self.go(self.DONE, self.OK, self.GOOD, dry=False, expect="0" * 64)
 
     def test_a_forged_verdict_does_not_pass_the_gate(self) -> None:
         self.assertIn("gate refused", self.go(self.DONE, self.OK, self.GOOD | {".github/workflows/x.yml": "x\n"}))

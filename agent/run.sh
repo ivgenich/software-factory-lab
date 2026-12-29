@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run the one agent in the target checkout. Usage: agent/run.sh TARGET REPO TASK ANSWER
 # Needs ANTHROPIC_API_KEY. BUDGET_USD and MODEL can be set; the turn limit is a second brake.
+# PROMPT=single gives the short prompt an experiment compares with, without the notes on the target.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 target=$1 repo=$2 task=$(realpath "$3") answer=$(realpath -m "$4")
@@ -9,9 +10,11 @@ rules_file=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["r
 rules=$(mktemp)
 trap 'rm -f "$rules"' EXIT
 {
-	cat "$here/coder.md"
-	echo
-	cat "$notes"
+	cat "$here/${PROMPT:-coder}.md"
+	if [ "${PROMPT:-coder}" != single ]; then
+		echo
+		cat "$notes"
+	fi
 	printf '\n# The repository rules\n\n'
 	cat "$repo/$rules_file"
 } >"$rules"

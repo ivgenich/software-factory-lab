@@ -1,7 +1,9 @@
 # software-factory-lab
 
 One GitHub issue in, one draft pull request or one comment out. This is the first, simple version: one Claude agent,
-plain scripts around it, started by hand. It has not run on a real issue yet.
+plain scripts around it, started by hand. Its first real run turned
+[an issue](https://github.com/ivgenich/coach-mcp-for-garmin/issues/47) into
+[a draft pull request](https://github.com/ivgenich/coach-mcp-for-garmin/pull/48) for about $0.27.
 
 ## How a run goes
 
@@ -10,7 +12,8 @@ plain scripts around it, started by hand. It has not run on a real issue yet.
 | intake | Reads the issue and the owner's comments, picks the open `rc-X.Y.Z` branch | none | no |
 | build | One agent writes a proof test and the fix; its changes become a patch | Claude API key | no |
 | verify | Checks the patch, runs its tests on the old and the new code, then the linters | none | no |
-| publish | Checks the patch again, then opens one draft pull request or writes one comment | GitHub App key | yes |
+| preview | Shows the pull request and the whole change on the run's page | none | no |
+| publish | Waits for the owner's approval, checks that these are the files the preview showed and checks the patch again, then opens one draft pull request or writes one comment | GitHub App key | yes |
 
 The publish job runs no code the agent wrote. Nothing here merges or closes an issue.
 A run that `intake` refuses (closed issue, no open rc branch, branch already there) only fails with the reason in its log.
@@ -21,6 +24,8 @@ A run that `intake` refuses (closed issue, no open rc branch, branch already the
   To add a target, add the two files and its name to `options` in the workflow.
 - `agent/`: the agent's instructions, its sandbox settings, the form of its answer, and `run.sh`.
 - `factory/`: the scripts. Python's standard library only.
+- `experiments/`: past fixes played again to measure what each station adds. Started by hand with the `Experiment`
+  workflow, which has no key to any target.
 - `tests/`: `python3 -B -m unittest discover -s tests`
 
 ## Limits
@@ -42,4 +47,4 @@ A run that `intake` refuses (closed issue, no open rc branch, branch already the
 
 ## Not there yet
 
-Triage, a reviewer, a start by label, the reply that starts a stopped issue again, and the experiments.
+Triage, a reviewer, a start by label, and the reply that starts a stopped issue again.
