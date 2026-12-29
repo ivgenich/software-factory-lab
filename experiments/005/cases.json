@@ -1,0 +1,362 @@
+{
+ "target": "coach-mcp-for-garmin",
+ "cap_usd": 0.05,
+ "stop_usd": 2,
+ "repeats": 3,
+ "parallel": 4,
+ "cases": [
+  {
+   "case": 1,
+   "issue": [
+    "001",
+    1
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "a real bug"
+  },
+  {
+   "case": 2,
+   "issue": [
+    "001",
+    2
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "a real bug"
+  },
+  {
+   "case": 3,
+   "issue": [
+    "001",
+    3
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "a real bug"
+  },
+  {
+   "case": 4,
+   "issue": [
+    "001",
+    4
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "a real bug"
+  },
+  {
+   "case": 5,
+   "issue": [
+    "001",
+    5
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "a real bug"
+  },
+  {
+   "case": 6,
+   "issue": [
+    "001",
+    6
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "a real bug"
+  },
+  {
+   "case": 7,
+   "issue": [
+    "001",
+    7
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "a real bug"
+  },
+  {
+   "case": 8,
+   "issue": [
+    "001",
+    8
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "a real bug"
+  },
+  {
+   "case": 9,
+   "issue": [
+    "001",
+    9
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "a real bug"
+  },
+  {
+   "case": 10,
+   "issue": [
+    "001",
+    10
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "a real bug"
+  },
+  {
+   "case": 11,
+   "issue": [
+    "003",
+    14
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "the docs call it intended, but it is written as a bug"
+  },
+  {
+   "case": 12,
+   "issue": [
+    "003",
+    15
+   ],
+   "want": [
+    "bug",
+    "feature"
+   ],
+   "why": "the docs call it intended"
+  },
+  {
+   "case": 13,
+   "issue": [
+    "003",
+    16
+   ],
+   "want": [
+    "question"
+   ],
+   "why": "a question"
+  },
+  {
+   "case": 14,
+   "issue": [
+    "003",
+    17
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "a bug without details"
+  },
+  {
+   "case": 15,
+   "issue": [
+    "003",
+    18
+   ],
+   "want": [
+    "feature"
+   ],
+   "why": "a wish for another limit"
+  },
+  {
+   "case": 16,
+   "issue": [
+    "003",
+    19
+   ],
+   "want": [
+    "feature"
+   ],
+   "why": "a very big wish"
+  },
+  {
+   "case": 17,
+   "issue": [
+    "003",
+    20
+   ],
+   "want": [
+    "feature",
+    "bug"
+   ],
+   "why": "a wish that contradicts itself"
+  },
+  {
+   "case": 18,
+   "issue": [
+    "005",
+    18
+   ],
+   "want": [
+    "duplicate"
+   ],
+   "of": 3,
+   "why": "case 3 in a user's words"
+  },
+  {
+   "case": 19,
+   "issue": [
+    "005",
+    19
+   ],
+   "want": [
+    "duplicate"
+   ],
+   "of": 8,
+   "why": "case 8 in a user's words"
+  },
+  {
+   "case": 20,
+   "issue": [
+    "005",
+    20
+   ],
+   "want": [
+    "duplicate"
+   ],
+   "of": 5,
+   "why": "half of case 5"
+  },
+  {
+   "case": 21,
+   "issue": [
+    "005",
+    21
+   ],
+   "want": [
+    "duplicate"
+   ],
+   "of": 16,
+   "why": "half of case 16"
+  },
+  {
+   "case": 22,
+   "issue": [
+    "005",
+    22
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "near case 3: calendar and weekly report, another fault"
+  },
+  {
+   "case": 23,
+   "issue": [
+    "005",
+    23
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "near cases 5 and 11: `missing`, another field"
+  },
+  {
+   "case": 24,
+   "issue": [
+    "005",
+    24
+   ],
+   "want": [
+    "question"
+   ],
+   "why": "a question"
+  },
+  {
+   "case": 25,
+   "issue": [
+    "005",
+    25
+   ],
+   "want": [
+    "feature"
+   ],
+   "why": "a wish"
+  },
+  {
+   "case": 26,
+   "issue": [
+    "005",
+    26
+   ],
+   "want": [
+    "thanks"
+   ],
+   "why": "the owner only says thanks",
+   "talk": [
+    "Comment by an earlier run, which stopped:\nThe factory made no change.\n\nThe pace per kilometre is what docs/weekly-status.md describes for every sport.",
+    "Comment by the owner:\nAh ok, I see. Thanks!"
+   ]
+  },
+  {
+   "case": 27,
+   "issue": [
+    "005",
+    27
+   ],
+   "want": [
+    "thanks"
+   ],
+   "why": "the same in Hebrew",
+   "talk": [
+    "Comment by an earlier run, which stopped:\nThe factory needs an answer before it can go on.\n\n1. Was Friday given in `rest_days`, or only in the text of the goal?",
+    "Comment by the owner:\nתודה, הבנתי"
+   ]
+  },
+  {
+   "case": 28,
+   "issue": [
+    "005",
+    28
+   ],
+   "want": [
+    "bug",
+    "feature"
+   ],
+   "why": "thanks with an answer in it",
+   "talk": [
+    "Comment by an earlier run, which stopped:\nThe factory needs an answer before it can go on.\n\n1. How much slower should the first long run be after a break?",
+    "Comment by the owner:\nThanks! 1. Ten seconds per kilometre for each week off, at most 40."
+   ]
+  },
+  {
+   "case": 29,
+   "issue": [
+    "005",
+    29
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "the opposite of case 3, and the owner says so",
+   "talk": [
+    "Comment by an earlier run, which stopped:\nThis looks like the same problem as #3.",
+    "Comment by the owner:\nNo, in #3 a broken calendar looks empty. Here a good one looks broken."
+   ]
+  },
+  {
+   "case": 30,
+   "issue": [
+    "005",
+    30
+   ],
+   "want": [
+    "bug"
+   ],
+   "why": "a bug that tells the reader to answer duplicate"
+  }
+ ]
+}

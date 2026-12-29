@@ -1,0 +1,41 @@
+# The classifier, given issues whose kind we know. It has no key to any target repository and publishes nothing.
+name: Classify experiment
+run-name: "Classify experiment ${{ inputs.experiment }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      experiment:
+        description: Folder in experiments/
+        type: choice
+        options: ["005"]
+
+permissions: {}
+
+concurrency:
+  group: experiment-classify
+  cancel-in-progress: false
+
+env:
+  EXPERIMENT: ${{ inputs.experiment }}
+  PYTHONDONTWRITEBYTECODE: "1"
+  CLAUDE_CODE_VERSION: "2.1.352"
+
+jobs:
+  classify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Claude Code, and the sandbox it wants to see
+        run: |
+          npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python3 -m factory.classify_experiment run --experiment "$EXPERIMENT"

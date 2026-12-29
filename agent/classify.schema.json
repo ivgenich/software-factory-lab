@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reason", "kind", "duplicate_of"],
+  "properties": {
+    "reason": {"type": "string", "description": "Why, in one plain sentence."},
+    "kind": {"type": "string", "enum": ["bug", "feature", "question", "duplicate", "thanks"]},
+    "duplicate_of": {"type": "integer", "description": "The number of the older issue, or 0."}
+  }
+}
