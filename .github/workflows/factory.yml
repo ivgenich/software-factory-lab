@@ -48,6 +48,7 @@ jobs:
       repo_name: ${{ steps.intake.outputs.repo_name }}
       python: ${{ steps.intake.outputs.python }}
       base_sha: ${{ steps.intake.outputs.base_sha }}
+      triage_usd: ${{ steps.budget.outputs.triage }}
       coder_usd: ${{ steps.budget.outputs.coder }}
       reviewer_usd: ${{ steps.budget.outputs.reviewer }}
       repair_usd: ${{ steps.budget.outputs.repair }}
@@ -61,17 +62,35 @@ jobs:
           ISSUE: ${{ inputs.issue }}
         run: python3 -m factory.intake --target "$TARGET" --issue "$ISSUE" --out run
       - id: budget
-        name: 40 % for the coder, 35 % for the reviewer, the rest for a repair
+        name: 10 % for triage, 40 % for the coder, 30 % for the reviewer, the rest for a repair
         env:
           BUDGET: ${{ inputs.budget_usd }}
-        run: awk -v b="$BUDGET" 'BEGIN { printf "coder=%.2f\nreviewer=%.2f\nrepair=%.2f\n", b * 0.4, b * 0.35, b * 0.25 }' >>"$GITHUB_OUTPUT"
+        run: awk -v b="$BUDGET" 'BEGIN { printf "triage=%.2f\ncoder=%.2f\nreviewer=%.2f\nrepair=%.2f\n", b * 0.1, b * 0.4, b * 0.3, b * 0.2 }' >>"$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: intake
           path: run
 
-  build:
+  # A short look before the dear one: is there something to do here, and is it clear what? It cannot change a file.
+  triage:
     needs: intake
+    uses: ./.github/workflows/agent.yml
+    permissions:
+      contents: read
+    with:
+      role: triage
+      budget_usd: ${{ needs.intake.outputs.triage_usd }}
+      target: ${{ inputs.target }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  build:
+    needs: [intake, triage]
+    # No answer from triage is no reason to stop: the coder can still say no by itself.
+    if: ${{ needs.triage.outputs.decision == 'go' || needs.triage.outputs.decision == '' }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -146,7 +165,7 @@ jobs:
 
   # Shows the owner the whole change before the publish job asks for approval. No secret and no write access.
   preview:
-    needs: [intake, build, verify, review, repair, verify-repair]
+    needs: [intake, triage, build, verify, review, repair, verify-repair]
     # Also after a failed build or check: every started run ends with one comment.
     if: ${{ !cancelled() && needs.intake.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -169,6 +188,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: intake
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: triage
           path: run
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
@@ -224,6 +248,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: intake
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: triage
           path: run
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true

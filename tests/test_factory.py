@@ -273,6 +273,36 @@ class Publish(Repo):
             self.assertNotEqual(publish.digest(run), seen)
             seen = publish.digest(run)
 
+    def triaged(self, decision: str | None, coder: dict | None) -> str:
+        run = self.tmp / "run"
+        run.mkdir()
+        said = {"decision": decision, "reason": "why", "question": "1. Which week, @bob?", "cost_usd": 0.1}
+        (run / "triage.json").write_text(json.dumps(said))
+        if coder is not None:
+            return self.go(coder, self.OK, self.GOOD)
+        (run / "run.json").write_text(json.dumps({"issue": 7, "base": "rc-1.4.10"}))
+        out = io.StringIO()
+        argv = ["publish", "--target", "coach-mcp-for-garmin", "--run", str(run), "--repo", str(self.repo)]
+        with mock.patch.object(sys, "argv", [*argv, "--run-url", "u", "--dry-run"]), contextlib.redirect_stdout(out):
+            publish.main()
+        return out.getvalue()
+
+    def test_an_issue_triage_stopped_gets_its_question_as_the_comment(self) -> None:
+        out = self.triaged("needs_info", None)
+        self.assertIn("action: stop", out)
+        self.assertIn("needs an answer", out)
+        self.assertIn("Which week", out)
+        self.assertNotIn("@bob", out)
+        self.assertIn("$0.10", out)
+
+    def test_triage_without_a_coder_after_it_never_opens_a_pull_request(self) -> None:
+        self.assertIn("stopped before it had a result", self.triaged("go", None))
+
+    def test_the_coder_has_the_last_word_when_it_ran(self) -> None:
+        out = self.triaged("no_change", self.DONE)
+        self.assertIn("action: pr", out)
+        self.assertIn("$1.60", out)
+
     def test_a_pull_request(self) -> None:
         out = self.go(self.DONE | {"summary": "::warning::hi"}, self.OK, self.GOOD)
         self.assertIn("action: pr", out)

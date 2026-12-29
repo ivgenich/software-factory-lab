@@ -2,10 +2,10 @@
 
     python -m factory.publish --target NAME --run DIR --repo DIR --run-url URL [--dry-run | --expect DIGEST]
 
-DIR of --run holds run.json, and as far as the run got: result.json, change.patch, verify.json, review.json, and the
-same files of the repair in repair/. The repair is published when it passed everything, otherwise the first change.
-With --dry-run (the preview job) it shows what would be posted and gives a digest of those files. The real run gets
-that digest and refuses files the owner did not see.
+DIR of --run holds run.json, and as far as the run got: triage.json, result.json, change.patch, verify.json,
+review.json, and the same files of the repair in repair/. The repair is published when it passed everything, otherwise
+the first change. With --dry-run (the preview job) it shows what would be posted and gives a digest of those files. The
+real run gets that digest and refuses files the owner did not see.
 """
 
 from __future__ import annotations
@@ -41,9 +41,19 @@ def pick(run: Path) -> Path:
 
 def total_cost(run: Path) -> float | None:
     """What the agents that ran cost together; None when one of them gave no cost."""
-    ran = [p for p in (run / "cost.json", run / "review.json", run / "repair/cost.json") if p.exists()]
+    ran = [
+        run / name for name in ("triage.json", "cost.json", "review.json", "repair/cost.json") if (run / name).exists()
+    ]
     costs = [read(p).get("cost_usd") for p in ran]
     return None if not costs or None in costs else sum(costs)
+
+
+def outcome(run: Path, chosen: Path) -> dict[str, Any]:
+    """The coder's answer, or triage's when it stopped the issue and the coder never started."""
+    triage = read(run / "triage.json")
+    if not (chosen / "result.json").exists() and triage.get("decision") in ("needs_info", "no_change"):
+        return {"status": triage["decision"], "question": triage.get("question") or triage.get("reason")}
+    return read(chosen / "result.json")
 
 
 def decide(result: dict[str, Any], verify: dict[str, Any], gate_problems: list[str]) -> tuple[str, str, str]:
@@ -98,7 +108,7 @@ def digest(run: Path) -> str:
     """One value for everything the pull request or the comment is made of."""
     total = hashlib.sha256()
     parts = ("result.json", "cost.json", "verify.json", "change.patch")
-    for name in ("run.json", "review.json", *parts, *(f"repair/{part}" for part in parts)):
+    for name in ("run.json", "triage.json", "review.json", *parts, *(f"repair/{part}" for part in parts)):
         path = run / name
         data = path.read_bytes() if path.exists() else b""
         total.update(f"{name} {path.exists()} {len(data)}\n".encode() + data)
@@ -136,7 +146,7 @@ def main() -> None:
     target = load_target(args.target)
     run = read(args.run / "run.json")
     chosen = pick(args.run)
-    result, verify, review = read(chosen / "result.json"), read(chosen / "verify.json"), read(args.run / "review.json")
+    result, verify, review = outcome(args.run, chosen), read(chosen / "verify.json"), read(args.run / "review.json")
     run["cost_usd"] = total_cost(args.run)
     issue = int(run["issue"])
     # The gate runs again here: the verify job ran the patch's code, so its answer alone is not trusted.

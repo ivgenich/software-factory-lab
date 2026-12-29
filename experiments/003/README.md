@@ -21,6 +21,9 @@ $3.11.
 - In the first run 14 jobs ended before any agent started: `cases.json` named the wrong Python for cases 14 to 20. They cost nothing and
   were run again after the repair.
 
+It joins the line because the rule says so. On public issues started by a label it is also the only agent a junk issue meets, and it has
+no edit tool.
+
 ## Set-up
 
 The coder may already answer `needs_info` or `no_change` by itself. So the question is not whether an agent can stop a bad issue, but

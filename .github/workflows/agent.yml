@@ -1,4 +1,4 @@
-# One agent with its own machine: the coder, the reviewer, or the coder once more with the reviewer's findings (repair).
+# One agent with its own machine: triage, the coder, the reviewer, or the coder once more with the reviewer's findings (repair).
 # It has the key to the model, and none to any repository.
 name: Agent
 
@@ -17,6 +17,9 @@ on:
       verdict:
         description: The reviewer's verdict, empty when it gave none
         value: ${{ jobs.agent.outputs.verdict }}
+      decision:
+        description: What triage decided, empty when it gave no answer
+        value: ${{ jobs.agent.outputs.decision }}
 
 permissions: {}
 
@@ -39,6 +42,7 @@ jobs:
       contents: read
     outputs:
       verdict: ${{ steps.read.outputs.verdict }}
+      decision: ${{ steps.triage.outputs.decision }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,7 +71,7 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           cp -a target/.git git-before
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: ${{ inputs.role != 'coder' }}
+        if: ${{ inputs.role == 'reviewer' || inputs.role == 'repair' }}
         with:
           name: coder
           path: change
@@ -78,7 +82,7 @@ jobs:
           path: change
       - name: Its task
         run: |
-          if [ "$ROLE" = coder ]; then
+          if [ "$ROLE" = coder ] || [ "$ROLE" = triage ]; then
             cp intake/task.md task.md
           else
             PYTHONPATH=factory python3 -m factory.review "$ROLE" --repo target --patch change/change.patch \
@@ -89,15 +93,19 @@ jobs:
         timeout-minutes: 45
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          PROMPT: ${{ inputs.role == 'reviewer' && 'reviewer' || 'coder' }}
+          PROMPT: ${{ inputs.role == 'repair' && 'coder' || inputs.role }}
           BUDGET_USD: ${{ inputs.budget_usd }}
         run: factory/agent/run.sh "$TARGET" target task.md answer.json
       - name: Its verdict
         id: read
         if: ${{ !cancelled() && inputs.role == 'reviewer' }}
         run: PYTHONPATH=factory python3 -m factory.review read --answer answer.json --out out/review.json
+      - name: Its decision
+        id: triage
+        if: ${{ !cancelled() && inputs.role == 'triage' }}
+        run: PYTHONPATH=factory python3 -m factory.triage --answer answer.json --out out/triage.json
       - name: Its changes as a patch
-        if: ${{ !cancelled() && inputs.role != 'reviewer' }}
+        if: ${{ !cancelled() && (inputs.role == 'coder' || inputs.role == 'repair') }}
         run: PYTHONPATH=factory python3 -m factory.collect --repo target --git-dir git-before --answer answer.json --out out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
