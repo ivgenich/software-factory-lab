@@ -107,9 +107,15 @@ def failing(names: list[str], repo: Path, target: dict[str, Any], may_be_empty: 
     return bad
 
 
+def copy(repo: Path, to: Path) -> None:
+    """A copy of a checkout. git compares file times and inodes first, so its index has to learn the new ones."""
+    shutil.copytree(repo, to, symlinks=True)
+    git("update-index", "--refresh", cwd=to)
+
+
 def with_hidden_tests(repo: Path, fix: Path, patch: Path | None, work: Path) -> Path:
     """A copy of REPO with the patch, and with the fix's whole test folder in place of any other."""
-    shutil.copytree(repo, work, symlinks=True)
+    copy(repo, work)
     if patch is not None and patch.stat().st_size:
         gate.apply_patch(patch, work)
     shutil.rmtree(work / TESTS)
@@ -137,8 +143,8 @@ def would_publish(repo: Path, patch: Path, target: dict[str, Any]) -> bool:
     """What the factory's verify job says. Checks that already fail on the old commit are left out."""
     with gate.scratch() as tmp:
         clean, work = Path(tmp) / "clean", Path(tmp) / "work"
-        shutil.copytree(repo, clean, symlinks=True)
-        shutil.copytree(repo, work, symlinks=True)
+        copy(repo, clean)
+        copy(repo, work)
         checks = [c for c in target["checks"] if verify.run(c, clean)[0]]
         print(f"checks that pass on the old commit: {len(checks)} of {len(target['checks'])}")
         return bool(verify.verify(patch, work, target | {"checks": checks})["ok"])
@@ -148,7 +154,7 @@ def code_lines(repo: Path, patch: Path) -> int:
     """Changed lines of code: Python files that are not tests."""
     with gate.scratch() as tmp:
         work = Path(tmp) / "work"
-        shutil.copytree(repo, work, symlinks=True)
+        copy(repo, work)
         gate.apply_patch(patch, work)
         rows = gate.changed_files(work)
     return sum(r["lines"] or 0 for r in rows if r["path"].endswith(".py") and "/tests/" not in r["path"])
@@ -158,7 +164,7 @@ def fix_patch(repo: Path, fix: Path, out: Path) -> Path:
     """The real fix as a patch, made from the two checkouts."""
     with gate.scratch() as tmp:
         work = Path(tmp) / "work"
-        shutil.copytree(repo, work, symlinks=True)
+        copy(repo, work)
         for path in (p for p in work.iterdir() if p.name != ".git"):
             shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
         shutil.copytree(fix, work, symlinks=True, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git"))
