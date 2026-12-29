@@ -61,10 +61,10 @@ jobs:
           ISSUE: ${{ inputs.issue }}
         run: python3 -m factory.intake --target "$TARGET" --issue "$ISSUE" --out run
       - id: budget
-        name: Half for the coder, a fifth for the reviewer, the rest for a repair
+        name: 40 % for the coder, 35 % for the reviewer, the rest for a repair
         env:
           BUDGET: ${{ inputs.budget_usd }}
-        run: awk -v b="$BUDGET" 'BEGIN { printf "coder=%.2f\nreviewer=%.2f\nrepair=%.2f\n", b * 0.5, b * 0.2, b * 0.3 }' >>"$GITHUB_OUTPUT"
+        run: awk -v b="$BUDGET" 'BEGIN { printf "coder=%.2f\nreviewer=%.2f\nrepair=%.2f\n", b * 0.4, b * 0.35, b * 0.25 }' >>"$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: intake

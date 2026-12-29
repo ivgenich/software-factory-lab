@@ -35,7 +35,8 @@ A run that `intake` refuses (closed issue, no open rc branch, branch already the
 
 ## Limits
 
-- `budget_usd` of a run (5): half for the coder, a fifth for the reviewer, the rest for a repair. `MAX_TURNS` (120) in
+- `budget_usd` of a run (5): 40 % for the coder, 35 % for the reviewer, the rest for a repair. With less than about
+  $3 the reviewer can run out before it answers; the pull request then says that nobody reviewed it. `MAX_TURNS` (120) in
   `agent/run.sh` and 45 minutes for each agent. The budget is Claude Code's own estimate, so a bill can go a little past it.
 - The agent's shell commands have no network and cannot see the API key, write to `.git` or `.github/`.
   Claude Code's documentation says this sandbox is not a full security boundary. Set a spend limit on the key.
