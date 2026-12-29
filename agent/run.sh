@@ -16,12 +16,14 @@ trap 'rm -f "$rules"' EXIT
 	cat "$repo/$rules_file"
 } >"$rules"
 cd "$repo"
+# "Edit(./**)" would follow the agent's cd and refuse files outside that folder; "//" starts an absolute path.
+root=$(pwd -P)
 # --bare: no hooks, plugins, MCP servers or CLAUDE.md from the checkout. Its rules come in through $rules instead.
 # --setting-sources user: the checkout's own .claude/settings.json is not read either.
 code=0
 claude --bare -p \
 	--setting-sources user --settings "$here/settings.json" --strict-mcp-config \
-	--tools "Bash,Read,Edit" --allowedTools "Edit(./**)" \
+	--tools "Bash,Read,Edit" --allowedTools "Edit(/$root/**)" \
 	--permission-mode dontAsk --permission-prompts none \
 	--model "${MODEL:-claude-opus-5-6}" --effort "${EFFORT:-medium}" \
 	--max-budget-usd "${BUDGET_USD:-5}" --max-turns "${MAX_TURNS:-120}" \
