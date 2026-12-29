@@ -1,6 +1,7 @@
 {
   "repo": "ivgenich/coach-mcp-for-garmin",
   "owner": "ivgenich",
+  "app_login": "ivgenich-software-factory[bot]",
   "python": "3.14",
   "rules_file": "AGENTS.md",
   "setup": [

@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 MARK = "<!-- factory-run -->"
+STOPPED = "<!-- factory-stopped -->"  # on the comment of a run that ended without a pull request
 
 
 def clean(text: Any, limit: int = 1200) -> str:
@@ -112,5 +113,11 @@ def pr_body(
     )
 
 
-def comment(outcome: str, detail: str, run: dict[str, Any], run_url: str) -> str:
-    return f"{MARK}\n{outcome}\n\n{detail}\n\nCost: {money(run)}. [Run]({run_url})"
+def comment(outcome: str, detail: str, run: dict[str, Any], run_url: str, stopped: bool = False) -> str:
+    mark = f"{MARK}{STOPPED}" if stopped else MARK
+    return f"{mark}\n{outcome}\n\n{detail}\n\nCost: {money(run)}. [Run]({run_url})"
+
+
+def said_before(body: str) -> str:
+    """The words of such a comment, without its marks and its last line."""
+    return body.replace("\r", "").replace(MARK, "").replace(STOPPED, "").rpartition("\n\nCost: ")[0].strip()

@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from factory import report
 from factory.common import GitHub, branch_for, load_target, set_output, write_json
 
 MAX_TEXT = 20_000
@@ -27,9 +28,16 @@ def pick_base(branches: list[str], tags: list[str], pattern: str) -> str | None:
     return max(open_ones)[1] if open_ones else None
 
 
-def owner_comments(comments: list[dict[str, Any]], owner: str) -> list[str]:
-    """Only the owner's comments reach the agent; everybody else's stay out."""
-    return [c["body"] or "" for c in comments if (c.get("user") or {}).get("login") == owner]
+def talk(comments: list[dict[str, Any]], owner: str, app: str) -> list[str]:
+    """The owner's comments, and what an earlier run asked them. Everybody else's comments stay out."""
+    rows = []
+    for c in comments:
+        who, body = (c.get("user") or {}).get("login"), c["body"] or ""
+        if who == owner:
+            rows.append(f"Comment by the owner:\n{body}")
+        elif who == app and report.STOPPED in body:
+            rows.append(f"Comment by an earlier run, which stopped:\n{report.said_before(body)}")
+    return rows
 
 
 def task_text(issue: dict[str, Any], comments: list[str]) -> str:
@@ -38,7 +46,7 @@ def task_text(issue: dict[str, Any], comments: list[str]) -> str:
         f"Title: {issue['title']}",
         f"Body:\n{issue.get('body') or '(empty)'}",
     ]
-    parts += [f"Comment by the owner:\n{text}" for text in comments]
+    parts += comments
     text = "\n\n".join(parts)
     if len(text) > MAX_TEXT:
         text = text[:MAX_TEXT] + "\n\n[cut here: the issue is longer than the factory reads]"
@@ -75,9 +83,9 @@ def main() -> None:
         # Nothing was run and nothing was spent: the person who pressed the button reads it in the log.
         raise SystemExit(f"Not started: {stop}.")
     assert base is not None
-    comments = owner_comments(api.pages(f"issues/{args.issue}/comments"), target["owner"])
+    rows = talk(api.pages(f"issues/{args.issue}/comments"), target["owner"], target["app_login"])
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "task.md").write_text(task_text(issue, comments), "utf-8")
+    (args.out / "task.md").write_text(task_text(issue, rows), "utf-8")
     write_json(args.out / "run.json", {"issue": args.issue, "base": base, "base_sha": heads[base]})
     set_output(
         repo=target["repo"],

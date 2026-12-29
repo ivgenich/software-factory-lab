@@ -174,13 +174,27 @@ class Intake(unittest.TestCase):
         self.assertEqual(intake.pick_base(names, ["v1.4.9"], self.PATTERN), "rc-1.4.10")
         self.assertIsNone(intake.pick_base(names, ["v1.4.9", "v1.4.10"], self.PATTERN))
 
-    def test_only_the_owners_comments(self) -> None:
+    def test_only_the_owners_comments_and_the_question_they_answer(self) -> None:
+        run = {"cost_usd": 0.1}
+        asked = report.comment("It needs an answer.", "1. Which week?", run, "u", True)
+        opened = report.comment("It opened a pull request.", "#8", run, "u")
         rows = [
             {"user": {"login": "x"}, "body": "bad"},
             {"user": {"login": "me"}, "body": "good"},
             {"user": None, "body": "gone"},
+            {"user": {"login": "app[bot]"}, "body": opened},
+            {"user": {"login": "x"}, "body": asked},
+            {"user": {"login": "app[bot]"}, "body": asked},
+            {"user": {"login": "me"}, "body": "1. This one."},
         ]
-        self.assertEqual(intake.owner_comments(rows, "me"), ["good"])
+        self.assertEqual(
+            intake.talk(rows, "me", "app[bot]"),
+            [
+                "Comment by the owner:\ngood",
+                "Comment by an earlier run, which stopped:\nIt needs an answer.\n\n1. Which week?",
+                "Comment by the owner:\n1. This one.",
+            ],
+        )
 
     def test_what_cannot_start(self) -> None:
         issue = {"number": 5, "state": "open"}
@@ -292,6 +306,7 @@ class Publish(Repo):
         self.assertIn("action: stop", out)
         self.assertIn("needs an answer", out)
         self.assertIn("Which week", out)
+        self.assertIn(report.STOPPED, out)
         self.assertNotIn("@bob", out)
         self.assertIn("$0.10", out)
 
