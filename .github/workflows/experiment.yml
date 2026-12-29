@@ -8,7 +8,7 @@ on:
       experiment:
         description: Folder in experiments/
         type: choice
-        options: ["001"]
+        options: ["001", "006"]
       round:
         description: Round in its cases.json
         type: choice
@@ -87,6 +87,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           cp -a target/.git git-before
+          cp -a target untouched
       - name: The issue
         env:
           CASE: ${{ matrix.run.case }}
@@ -95,23 +96,52 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: PYTHONPATH=factory python3 -m factory.experiment room --experiment "$EXPERIMENT" --round "$ROUND"
+      # The planner's shell can write files, so the coder gets a checkout the planner never saw.
+      - name: The plan
+        id: plan
+        if: ${{ matrix.run.variant == 'planned' }}
+        timeout-minutes: 30
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PROMPT: planner
+          BUDGET_USD: "1"
+        run: |
+          factory/agent/run.sh "$TARGET" target task.md plan-answer.json
+          PYTHONPATH=factory python3 -m factory.planner read --answer plan-answer.json --out plan.json
+          rm -rf target && mv untouched target
+          mv task.md issue.md
+          PYTHONPATH=factory python3 -m factory.planner task --plan plan.json --issue issue.md --out task.md
+      - name: Its questions, when it stopped
+        if: ${{ steps.plan.outputs.status == 'needs_info' }}
+        run: PYTHONPATH=factory python3 -m factory.planner stop --plan plan.json --out answer.json
       - name: The agent
         id: agent
+        if: ${{ steps.plan.outputs.status != 'needs_info' }}
         timeout-minutes: 45
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PROMPT: ${{ matrix.run.prompt }}
-          BUDGET_USD: ${{ needs.plan.outputs.cap }}
-        run: factory/agent/run.sh "$TARGET" target task.md answer.json
+          CAP_USD: ${{ needs.plan.outputs.cap }}
+          PLAN_USD: ${{ steps.plan.outputs.cost }}
+        run: |
+          # Both variants may spend the same in all. A plan of unknown cost counts as its whole budget.
+          [ "$PLAN_USD" = unknown ] && PLAN_USD=1
+          BUDGET_USD=$(awk -v cap="$CAP_USD" -v plan="${PLAN_USD:-0}" 'BEGIN { printf "%.2f", cap - plan }')
+          export BUDGET_USD
+          factory/agent/run.sh "$TARGET" target task.md answer.json
       - name: Its changes as a patch
         id: collect
-        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        if: ${{ !cancelled() && (steps.agent.outcome != 'skipped' || steps.plan.outputs.status == 'needs_info') }}
         run: |
           PYTHONPATH=factory python3 -m factory.collect --repo target --git-dir git-before --answer answer.json --out build
+          if [ -f plan.json ]; then
+            cp plan.json build/plan.json
+            PYTHONPATH=factory python3 -m factory.planner cost --plan plan.json --out build/cost.json
+          fi
           echo "cost=$(python3 -c 'import json; c = json.load(open("build/cost.json"))["cost_usd"]; print("unknown" if c is None else f"{c:.4f}")')" >>"$GITHUB_OUTPUT"
       # The name carries the cost: the next runs of this round read it to know what is left.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        if: ${{ !cancelled() && (steps.agent.outcome != 'skipped' || steps.plan.outputs.status == 'needs_info') }}
         with:
           name: cost-${{ env.NAME }}-${{ steps.collect.outputs.cost || 'unknown' }}
           path: task.md

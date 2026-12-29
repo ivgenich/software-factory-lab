@@ -24,6 +24,44 @@ jobs:
           persist-credentials: false
       - run: python3 -B -m unittest discover -s tests
 
+  # The cases of experiment 6: only that the real fix, and nothing less, passes.
+  planned-case:
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: factory
+          persist-credentials: false
+      - id: case
+        env:
+          CASE: ${{ matrix.case }}
+        run: jq -r --argjson n "$CASE" '.cases[] | select(.case == $n) | "before=\(.before)\nfix=\(.fix)\npython=\(.python)"' factory/experiments/006/cases.json >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ivgenich/coach-mcp-for-garmin
+          ref: ${{ steps.case.outputs.before }}
+          path: target
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ivgenich/coach-mcp-for-garmin
+          ref: ${{ steps.case.outputs.fix }}
+          path: fix
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ steps.case.outputs.python }}
+      - run: PYTHONPATH=factory python -m factory.setup_target --target coach-mcp-for-garmin --repo target
+      - name: Fails before the real fix, passes after it
+        env:
+          CASE: ${{ matrix.case }}
+        run: PYTHONPATH=factory python -m factory.experiment check --experiment 006 --case "$CASE" --repo target --fix fix
+
   case:
     strategy:
       fail-fast: false

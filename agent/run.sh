@@ -2,7 +2,7 @@
 # Run one agent in the target checkout. Usage: agent/run.sh TARGET REPO TASK ANSWER
 # Needs ANTHROPIC_API_KEY. BUDGET_USD and MODEL can be set; the turn limit is a second brake.
 # PROMPT=single gives the short prompt an experiment compares with, without the notes on the target.
-# PROMPT=reviewer and PROMPT=triage run those agents: no edit tool, and their own answer forms.
+# PROMPT=reviewer, triage or planner runs that agent: no edit tool, and their own answer forms.
 # PROMPT=release-note and PROMPT=lessons can only read files: their task holds the change.
 # PROMPT=classify has no tool at all, a small model, and does not get the notes or the rules.
 set -euo pipefail
@@ -13,7 +13,7 @@ rules_file=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["r
 prompt=${PROMPT:-coder}
 schema=$here/result.schema.json tools=Bash,Read,Edit
 edits=yes model=claude-opus-5-6
-if [ "$prompt" = reviewer ] || [ "$prompt" = triage ]; then
+if [ "$prompt" = reviewer ] || [ "$prompt" = triage ] || [ "$prompt" = planner ]; then
 	schema=$here/$prompt.schema.json tools=Bash,Read edits=no
 elif [ "$prompt" = release-note ] || [ "$prompt" = lessons ]; then
 	schema=$here/$prompt.schema.json tools=Read edits=no

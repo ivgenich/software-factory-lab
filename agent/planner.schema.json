@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "tasks", "assumptions", "question"],
+  "properties": {
+    "status": {"type": "string", "enum": ["plan", "needs_info"]},
+    "tasks": {
+      "type": "array",
+      "description": "In the order to do them. Empty for needs_info.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["what", "files", "proof", "watch"],
+        "properties": {
+          "what": {"type": "string"},
+          "files": {"type": "array", "items": {"type": "string"}},
+          "proof": {"type": "string"},
+          "watch": {"type": "string"}
+        }
+      }
+    },
+    "assumptions": {"type": "array", "items": {"type": "string"}},
+    "question": {"type": "string", "description": "For needs_info: numbered questions. Otherwise empty."}
+  }
+}

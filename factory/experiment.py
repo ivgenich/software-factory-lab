@@ -25,9 +25,9 @@ from factory import gate, verify
 from factory.common import ROOT, GitHub, git, load_target, set_output, write_json
 from factory.intake import task_text
 
-VARIANTS = {"single": "single", "line": "coder"}  # variant -> prompt in agent/
+VARIANTS = {"single": "single", "line": "coder", "planned": "coder"}  # variant -> prompt in agent/
 TESTS = Path("ext/tests")
-READY = "The owner's prediction is written down: yes"
+READY = "prediction is written down: yes"
 
 
 def folder(experiment: str) -> Path:
@@ -260,8 +260,8 @@ def main() -> None:
     args = parser.parse_args()
     plan = load(args.experiment)
     if args.step == "matrix":
-        if READY not in (folder(args.experiment) / "prediction.md").read_text("utf-8").splitlines():
-            raise SystemExit(f"Not started: prediction.md has no line {READY!r}.")
+        if f"{READY}\n" not in (folder(args.experiment) / "prediction.md").read_text("utf-8"):
+            raise SystemExit(f"Not started: prediction.md has no line that ends with {READY!r}.")
         target = load_target(plan["target"])
         wanted = plan["rounds"][args.round]
         set_output(matrix=json.dumps(matrix(plan, args.round)), parallel=str(wanted["parallel"]))

@@ -94,4 +94,4 @@ Start `Watch` by hand to see what it would start, without starting it.
 
 ## Not there yet
 
-A planner.
+The planner (written, being measured in [experiment 6](experiments/006/README.md)).

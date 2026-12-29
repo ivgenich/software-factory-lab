@@ -1,0 +1,80 @@
+{
+  "target": "coach-mcp-for-garmin",
+  "cap_usd": 3,
+  "rounds": {
+    "first": {
+      "cases": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "variants": [
+        "line",
+        "planned"
+      ],
+      "repeats": 1,
+      "parallel": 2,
+      "stop_usd": 30
+    }
+  },
+  "cases": [
+    {
+      "case": 1,
+      "before": "36355a95d450387ff15b071dd48352d1da80d6d3",
+      "fix": "34405f25abccdb0196e6307ed569f5e39c69b477",
+      "python": "3.12",
+      "left_out": [
+        "test_tool_errors.py",
+        "test_key_mode.py"
+      ]
+    },
+    {
+      "case": 2,
+      "before": "43418aebcfabdb5c894fa669f651f496b9e4e1f5",
+      "fix": "2ff9deae951bfa56e8cad9f18ea26405014b4d7c",
+      "python": "3.12",
+      "left_out": [
+        "test_tool_errors.py"
+      ]
+    },
+    {
+      "case": 3,
+      "before": "c0b173f883e65035b6f32c2b54110717107d6855",
+      "fix": "088907a61dfda238dc509c8fc3a7c6f5860c8291",
+      "python": "3.12",
+      "left_out": [
+        "test_tool_errors.py"
+      ]
+    },
+    {
+      "case": 4,
+      "before": "39dd565f19918973033ea6214980f6d51d51bc13",
+      "fix": "166224af8c41e5397f3ead0e0cdfd88b47cc8425",
+      "python": "3.12",
+      "left_out": [
+        "test_tool_errors.py"
+      ]
+    },
+    {
+      "case": 5,
+      "before": "50ff577b924d1c7b8c3d8d67a7bf40f5e4da6a7a",
+      "fix": "7ca263d1caa4aff800211c8bc09abbacb18f98a3",
+      "python": "3.14",
+      "left_out": [
+        "test_tool_errors.py"
+      ]
+    },
+    {
+      "case": 6,
+      "before": "974a13f48130bcd64c9eb572f7a5087bc8d606cf",
+      "fix": "13338b8ffba1bbedf64566f4cd0e30b6e43fd75d",
+      "python": "3.14",
+      "left_out": [
+        "test_tool_errors.py"
+      ]
+    }
+  ]
+}
