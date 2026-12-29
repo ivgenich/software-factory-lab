@@ -24,7 +24,8 @@ problems listed. [Experiment 2](experiments/002/README.md) says why.
 
 The kind also gives the issue its label (`bug`, `enhancement`, `question` or `duplicate`), after the same approval.
 
-The classifier or triage without an answer does not stop a run. [Experiment 3](experiments/003/README.md) measures what it adds.
+The classifier or triage without an answer does not stop a run.
+[Experiment 3](experiments/003/README.md) measures triage, [experiment 5](experiments/005/README.md) the classifier.
 
 The publish job runs no code the agents wrote. Nothing here merges or closes an issue.
 A run that `intake` refuses (closed issue, no open rc branch, branch already there) only fails with the reason in its log.
