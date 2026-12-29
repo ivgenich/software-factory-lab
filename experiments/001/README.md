@@ -1,6 +1,6 @@
 # Experiment 1: is the factory better than one agent?
 
-Status: ready to run, no results yet.
+Status: the pilot ran; the first round of 20 runs has not started.
 
 Ten past fixes of `coach-mcp-for-garmin` are played again. Each run gets the code from before the fix and an issue that
 describes what a user sees. Two versions try it:
@@ -29,6 +29,21 @@ experiment; where a hidden test needs an exact text or name, the issue gives it.
 
 Every pull request to this repository checks the cases without any AI: the hidden tests must fail before the real fix,
 and everything must pass after it.
+
+## Results
+
+Pilot, 29 December 2026, [run 52502822614](https://github.com/ivgenich/software-factory-lab/actions/runs/52502822614):
+3 of the 6 runs started, then the round stopped before its $6 limit. All 3 were right fixes.
+
+| Case | Variant | Right fix opened | Turns | Cost |
+| --- | --- | --- | --- | --- |
+| 2 | single | yes | 33 | $1.53 |
+| 2 | line | yes | 45 | $0.81 |
+| 7 | single | yes | 31 | $1.43 |
+
+It says nothing about which version is better. It did show that a run costs $1.26 on average, not the $0.35 of the
+factory's first issue. So the cap for one run went from $2 to $3, and a round `first` with every case once per version
+comes before the three repeats of `full`.
 
 ## Limits
 

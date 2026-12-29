@@ -12,7 +12,7 @@ on:
       round:
         description: Round in its cases.json
         type: choice
-        options: [pilot, full]
+        options: [pilot, first, full]
 
 permissions: {}
 

@@ -1,6 +1,6 @@
 {
   "target": "coach-mcp-for-garmin",
-  "cap_usd": 2,
+  "cap_usd": 3,
   "rounds": {
     "pilot": {
       "cases": [
@@ -14,7 +14,28 @@
       ],
       "repeats": 1,
       "parallel": 2,
-      "stop_usd": 6
+      "stop_usd": 9
+    },
+    "first": {
+      "cases": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "variants": [
+        "single",
+        "line"
+      ],
+      "repeats": 1,
+      "parallel": 2,
+      "stop_usd": 35
     },
     "full": {
       "cases": [
@@ -35,7 +56,7 @@
       ],
       "repeats": 3,
       "parallel": 4,
-      "stop_usd": 40
+      "stop_usd": 90
     }
   },
   "cases": [

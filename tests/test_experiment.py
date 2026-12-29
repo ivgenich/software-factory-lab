@@ -40,8 +40,8 @@ class Plan(unittest.TestCase):
         self.assertEqual(
             experiment.spent(["cost-1-line-1-0.3512", "cost-2-line-1-unknown", "build-3-line-1"], 2), 2.3512
         )
-        self.assertTrue(experiment.has_room(PLAN, "pilot", ["cost-1-line-1-2.0"]))
-        self.assertFalse(experiment.has_room(PLAN, "pilot", ["cost-1-line-1-2.1"]))
+        self.assertTrue(experiment.has_room(PLAN, "pilot", ["cost-1-line-1-3.0"]))
+        self.assertFalse(experiment.has_room(PLAN, "pilot", ["cost-1-line-1-3.1"]))
 
     def test_no_round_before_the_prediction_is_written(self) -> None:
         argv = ["x", "matrix", "--experiment", "001", "--round", "pilot"]
