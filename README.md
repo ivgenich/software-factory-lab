@@ -73,4 +73,4 @@ Start `Watch` by hand to see what it would start, without starting it.
 
 ## Not there yet
 
-A planner, a classifier, release notes and lessons.
+A classifier (written, not measured yet: [experiment 5](experiments/005/README.md)), a planner, release notes and lessons.

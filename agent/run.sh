@@ -3,6 +3,7 @@
 # Needs ANTHROPIC_API_KEY. BUDGET_USD and MODEL can be set; the turn limit is a second brake.
 # PROMPT=single gives the short prompt an experiment compares with, without the notes on the target.
 # PROMPT=reviewer and PROMPT=triage run those agents: no edit tool, and their own answer forms.
+# PROMPT=classify has no tool at all, a small model, and does not get the notes or the rules.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 target=$1 repo=$2 task=$(realpath "$3") answer=$(realpath -m "$4")
@@ -10,20 +11,24 @@ notes=$here/../targets/$target.md
 rules_file=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["rules_file"])' "$here/../targets/$target.json")
 prompt=${PROMPT:-coder}
 schema=$here/result.schema.json tools=Bash,Read,Edit
-edits=yes
+edits=yes model=claude-opus-5-6
 if [ "$prompt" = reviewer ] || [ "$prompt" = triage ]; then
 	schema=$here/$prompt.schema.json tools=Bash,Read edits=no
+elif [ "$prompt" = classify ]; then
+	schema=$here/$prompt.schema.json tools="" edits=no model=claude-haiku-5-5
 fi
 rules=$(mktemp)
 trap 'rm -f "$rules"' EXIT
 {
 	cat "$here/$prompt.md"
-	if [ "$prompt" != single ]; then
+	if [ "$prompt" != single ] && [ "$prompt" != classify ]; then
 		echo
 		cat "$notes"
 	fi
-	printf '\n# The repository rules\n\n'
-	cat "$repo/$rules_file"
+	if [ "$prompt" != classify ]; then
+		printf '\n# The repository rules\n\n'
+		cat "$repo/$rules_file"
+	fi
 } >"$rules"
 cd "$repo"
 # "Edit(./**)" would follow the agent's cd and refuse files outside that folder; "//" starts an absolute path.
@@ -37,7 +42,7 @@ claude --bare -p \
 	--setting-sources user --settings "$here/settings.json" --strict-mcp-config \
 	--tools "$tools" "${edit[@]}" \
 	--permission-mode dontAsk --permission-prompts none \
-	--model "${MODEL:-claude-opus-5-6}" --effort "${EFFORT:-medium}" \
+	--model "${MODEL:-$model}" --effort "${EFFORT:-medium}" \
 	--max-budget-usd "${BUDGET_USD:-5}" --max-turns "${MAX_TURNS:-120}" \
 	--append-system-prompt-file "$rules" \
 	--output-format json --json-schema "$(cat "$schema")" \
