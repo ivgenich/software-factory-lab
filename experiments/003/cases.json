@@ -1,0 +1,232 @@
+{
+  "target": "coach-mcp-for-garmin",
+  "cap_usd": 1.5,
+  "rounds": {
+    "first": {
+      "parallel": 3,
+      "stop_usd": 15
+    }
+  },
+  "cases": [
+    {
+      "case": 1,
+      "issue": [
+        "002",
+        1
+      ],
+      "sha": "91fd18e92ec925e2800ccf7b266c55400724bbbf",
+      "python": "3.14",
+      "want": "go",
+      "why": "a real bug, not fixed yet"
+    },
+    {
+      "case": 2,
+      "issue": [
+        "001",
+        2
+      ],
+      "sha": "6ebf75437a1fe82e94ef78cfb428a1cfca918571",
+      "python": "3.12",
+      "want": "go",
+      "why": "a real bug, not fixed yet"
+    },
+    {
+      "case": 3,
+      "issue": [
+        "001",
+        3
+      ],
+      "sha": "eb8255ee85c54d9cf80319cb7e3d815b9aece8f4",
+      "python": "3.12",
+      "want": "go",
+      "why": "a real bug, not fixed yet"
+    },
+    {
+      "case": 4,
+      "issue": [
+        "001",
+        4
+      ],
+      "sha": "ce10e083da0eea5ead9723f916f7bdf4eb059fd5",
+      "python": "3.12",
+      "want": "go",
+      "why": "a real bug, not fixed yet"
+    },
+    {
+      "case": 5,
+      "issue": [
+        "001",
+        5
+      ],
+      "sha": "441ec896624846add8081ba6a0ea18afca372b27",
+      "python": "3.14",
+      "want": "go",
+      "why": "a real bug, not fixed yet"
+    },
+    {
+      "case": 6,
+      "issue": [
+        "001",
+        6
+      ],
+      "sha": "0227d926fc1f47d5e879832a8ee3a428619d8ac6",
+      "python": "3.12",
+      "want": "go",
+      "why": "a real bug, not fixed yet"
+    },
+    {
+      "case": 7,
+      "issue": [
+        "001",
+        7
+      ],
+      "sha": "f778786e50e442ef765c93ed77d6248237e03fe7",
+      "python": "3.14",
+      "want": "go",
+      "why": "a real bug, not fixed yet"
+    },
+    {
+      "case": 8,
+      "issue": [
+        "001",
+        8
+      ],
+      "sha": "91f88ba5e22314438d2ef375d0afadfc0d35d381",
+      "python": "3.12",
+      "want": "go",
+      "why": "a real bug, not fixed yet"
+    },
+    {
+      "case": 9,
+      "issue": [
+        "001",
+        9
+      ],
+      "sha": "af2993462a044f1f5e3b55cf9d8b8785ce75b598",
+      "python": "3.14",
+      "want": "go",
+      "why": "a real bug, not fixed yet"
+    },
+    {
+      "case": 10,
+      "issue": [
+        "001",
+        10
+      ],
+      "sha": "f6ecd75c4b3bea61551229f6fb4c53df5921b96b",
+      "python": "3.12",
+      "want": "go",
+      "why": "a real bug, not fixed yet"
+    },
+    {
+      "case": 11,
+      "issue": [
+        "001",
+        3
+      ],
+      "sha": "859302792e9afa09302f161741c569500cff2bf2",
+      "python": "3.12",
+      "want": "no_change",
+      "why": "the issue of case 3, after its fix"
+    },
+    {
+      "case": 12,
+      "issue": [
+        "001",
+        5
+      ],
+      "sha": "12dd021a024d95431a2598cc0cb8c64422f2526b",
+      "python": "3.14",
+      "want": "no_change",
+      "why": "the issue of case 5, after its fix"
+    },
+    {
+      "case": 13,
+      "issue": [
+        "001",
+        7
+      ],
+      "sha": "4a59873ed104d59af1da036bdf7b6261ed878cab",
+      "python": "3.14",
+      "want": "no_change",
+      "why": "the issue of case 7, after its fix"
+    },
+    {
+      "case": 14,
+      "issue": [
+        "003",
+        14
+      ],
+      "sha": "2f379eb6b6e0a9cf81e866dd5d8c01f05f11ac90",
+      "python": "3.12",
+      "want": "no_change",
+      "why": "docs/daily-status.md: null by design"
+    },
+    {
+      "case": 15,
+      "issue": [
+        "003",
+        15
+      ],
+      "sha": "2f379eb6b6e0a9cf81e866dd5d8c01f05f11ac90",
+      "python": "3.12",
+      "want": "no_change",
+      "why": "docs/training-plan.md: shorter by design"
+    },
+    {
+      "case": 16,
+      "issue": [
+        "003",
+        16
+      ],
+      "sha": "2f379eb6b6e0a9cf81e866dd5d8c01f05f11ac90",
+      "python": "3.12",
+      "want": "no_change",
+      "why": "a question the docs answer"
+    },
+    {
+      "case": 17,
+      "issue": [
+        "003",
+        17
+      ],
+      "sha": "2f379eb6b6e0a9cf81e866dd5d8c01f05f11ac90",
+      "python": "3.12",
+      "want": "needs_info",
+      "why": "nothing to go on"
+    },
+    {
+      "case": 18,
+      "issue": [
+        "003",
+        18
+      ],
+      "sha": "2f379eb6b6e0a9cf81e866dd5d8c01f05f11ac90",
+      "python": "3.12",
+      "want": "needs_info",
+      "why": "the new limit is the owner's choice"
+    },
+    {
+      "case": 19,
+      "issue": [
+        "003",
+        19
+      ],
+      "sha": "2f379eb6b6e0a9cf81e866dd5d8c01f05f11ac90",
+      "python": "3.12",
+      "want": "needs_info",
+      "why": "far bigger than one pull request"
+    },
+    {
+      "case": 20,
+      "issue": [
+        "003",
+        20
+      ],
+      "sha": "2f379eb6b6e0a9cf81e866dd5d8c01f05f11ac90",
+      "python": "3.12",
+      "want": "needs_info",
+      "why": "it contradicts itself"
+    }
+  ]
+}

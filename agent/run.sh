@@ -2,7 +2,7 @@
 # Run one agent in the target checkout. Usage: agent/run.sh TARGET REPO TASK ANSWER
 # Needs ANTHROPIC_API_KEY. BUDGET_USD and MODEL can be set; the turn limit is a second brake.
 # PROMPT=single gives the short prompt an experiment compares with, without the notes on the target.
-# PROMPT=reviewer runs the reviewer: no edit tool, and its own answer form.
+# PROMPT=reviewer and PROMPT=triage run those agents: no edit tool, and their own answer forms.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 target=$1 repo=$2 task=$(realpath "$3") answer=$(realpath -m "$4")
@@ -10,8 +10,9 @@ notes=$here/../targets/$target.md
 rules_file=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["rules_file"])' "$here/../targets/$target.json")
 prompt=${PROMPT:-coder}
 schema=$here/result.schema.json tools=Bash,Read,Edit
-if [ "$prompt" = reviewer ]; then
-	schema=$here/reviewer.schema.json tools=Bash,Read
+edits=yes
+if [ "$prompt" = reviewer ] || [ "$prompt" = triage ]; then
+	schema=$here/$prompt.schema.json tools=Bash,Read edits=no
 fi
 rules=$(mktemp)
 trap 'rm -f "$rules"' EXIT
@@ -28,7 +29,7 @@ cd "$repo"
 # "Edit(./**)" would follow the agent's cd and refuse files outside that folder; "//" starts an absolute path.
 root=$(pwd -P)
 edit=()
-if [ "$prompt" != reviewer ]; then edit=(--allowedTools "Edit(/$root/**)"); fi
+if [ "$edits" = yes ]; then edit=(--allowedTools "Edit(/$root/**)"); fi
 # --bare: no hooks, plugins, MCP servers or CLAUDE.md from the checkout. Its rules come in through $rules instead.
 # --setting-sources user: the checkout's own .claude/settings.json is not read either.
 code=0

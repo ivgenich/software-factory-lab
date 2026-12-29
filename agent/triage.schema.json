@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["decision", "reason", "place", "question"],
+  "properties": {
+    "decision": {"type": "string", "enum": ["go", "needs_info", "no_change"]},
+    "reason": {"type": "string", "description": "Why, in one to three plain sentences."},
+    "place": {"type": "string", "description": "file:line that shows it, or an empty string."},
+    "question": {"type": "string", "description": "For needs_info: numbered questions. For no_change: the answer to the person. Otherwise empty."}
+  }
+}
