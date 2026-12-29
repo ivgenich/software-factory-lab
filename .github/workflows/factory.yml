@@ -1,7 +1,7 @@
-# One issue in, one draft pull request or one comment out. Started by hand in this version.
+# One issue in, one draft pull request or one comment out. Started by hand or by watch.yml.
 # Only the last job can write to the target repository, and it runs no code the agent wrote.
 name: Factory
-run-name: "Factory: issue ${{ inputs.issue }}${{ inputs.dry_run && ' (dry run)' || '' }}"
+run-name: "Factory: ${{ inputs.target }} issue ${{ inputs.issue }}${{ inputs.dry_run && ' (dry run)' || '' }}"
 
 on:
   workflow_dispatch:

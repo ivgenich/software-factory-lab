@@ -44,6 +44,18 @@ A run that `intake` refuses (closed issue, no open rc branch, branch already the
 - The agent's shell commands have no network and cannot see the API key, write to `.git` or `.github/`.
   Claude Code's documentation says this sandbox is not a full security boundary. Set a spend limit on the key.
 
+## Start by label
+
+Off. When the repository variable `FACTORY_AUTOSTART` is `on`, `watch.yml` looks every 15 minutes and starts a real run for each
+open issue that has the label `factory`: at most $3 a run and 5 runs in 24 hours. The publish job still waits for approval.
+
+- The label counts only when the owner of the target set it, after the issue was opened. An issue form or an app cannot.
+- A title or body changed after the label does not run until the owner sets the label again.
+- One label is one run. Take it off and set it again for another one.
+- Known gap: a text changed in the seconds between this check and `intake` is not noticed. Approval of the result is the last guard.
+
+Start `Watch` by hand to see what it would start, without starting it.
+
 ## To turn it on
 
 1. Add the secret `ANTHROPIC_API_KEY`. That is enough for a dry run, which is the default: it prints the pull request
@@ -56,4 +68,4 @@ A run that `intake` refuses (closed issue, no open rc branch, branch already the
 
 ## Not there yet
 
-A start by label, and the reply that starts a stopped issue again.
+The reply that starts a stopped issue again.
