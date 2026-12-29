@@ -1,0 +1,11 @@
+{
+  "target": "coach-mcp-for-garmin",
+  "changes_from": "002",
+  "cap_usd": 1,
+  "rounds": {
+    "first": {
+      "parallel": 2,
+      "stop_usd": 13
+    }
+  }
+}

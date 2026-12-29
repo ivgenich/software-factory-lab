@@ -70,12 +70,33 @@ def strength(found: dict[str, Any]) -> list[str]:
     ]
 
 
-def reviewed(review: dict[str, Any], repaired: bool) -> list[str]:
-    """What the reviewer said and what became of it."""
+def shown(row: dict[str, Any], after: dict[str, Any], repaired: bool) -> str:
+    """What a script saw when it ran the reviewer's test of one finding. Empty when nothing was run."""
+    if not row:
+        return ""
+    if row["state"] != "shown":
+        return f" No test shows this: {row['reason'] or 'its test passes'}."
+    old = {"passed": ", and passed on the old code", "failed": ", as on the old code"}.get(row.get("before", ""), "")
+    text = f" The factory ran a test that shows this: it failed{old}."
+    if not repaired:
+        return text
+    now = {"gone": "it passes now", "shown": "IT STILL FAILS"}.get(after.get("state", ""), "its result is not clear")
+    return f"{text} After the repair {now}."
+
+
+def reviewed(
+    review: dict[str, Any], repaired: bool, proof: dict[str, Any] | None = None, after: dict[str, Any] | None = None
+) -> list[str]:
+    """What the reviewer said, whether its tests show it, and what became of it."""
     if not review.get("verdict"):
         return ["The reviewer gave no answer, so no second agent has checked this."]
     found = review["findings"]
-    rows = [f"{f['severity']}, `{line(f['place']).replace('`', '')}`: {f['problem']}" for f in found]
+    states, later = ({r["finding"]: r for r in (p or {}).get("findings", [])} for p in (proof, after))
+    rows = [
+        f"- {f['severity']}, `{line(f['place']).replace('`', '')}`: {line(f['problem'])}"
+        + (shown(states.get(n, {}), later.get(n, {}), repaired) if f["severity"] == "blocking" else "")
+        for n, f in enumerate(found, 1)
+    ]
     if review["verdict"] == "approve":
         first = "A second agent tried to break the change and found nothing that blocks it."
     elif repaired:
@@ -86,7 +107,7 @@ def reviewed(review: dict[str, Any], repaired: bool) -> list[str]:
         )
     else:
         first = "A second agent found the problems below, and the repair did not pass the checks. THEY ARE STILL OPEN."
-    return [first, "", *([bullets(rows, "")] if rows else [])]
+    return [first, "", *rows]
 
 
 def release_note(note: dict[str, Any]) -> list[str]:
@@ -121,6 +142,8 @@ def pr_body(
     repaired: bool,
     note: dict[str, Any],
     learned: dict[str, Any],
+    seen: dict[str, Any] | None = None,
+    after: dict[str, Any] | None = None,
 ) -> str:
     needs = [f"| {line(r['requirement'])} | {line(r['test']) or 'no test'} |" for r in result.get("requirements", [])]
     proof = [f"| `{p['module']}` | {'yes' if p['fails_before'] else 'NO'} | {passes(p)} |" for p in verify["proof"]]
@@ -168,7 +191,7 @@ def pr_body(
             "",
             "## Review by a second agent",
             "",
-            *reviewed(review, repaired),
+            *reviewed(review, repaired, seen, after),
             "",
             *(["## Proposed lessons", "", *lessons(learned), ""] if review.get("verdict") == "reject" else []),
             f"Agents wrote this and no person has read it yet. Cost: {money(run)}. [Run]({run_url})",

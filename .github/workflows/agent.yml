@@ -91,6 +91,12 @@ jobs:
           name: reviewer
           path: change
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ inputs.role == 'repair' }}
+        continue-on-error: true
+        with:
+          name: coder-proof
+          path: change
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ contains(fromJSON('["release-note", "lessons"]'), inputs.role) }}
         continue-on-error: true
         with:
@@ -113,7 +119,7 @@ jobs:
               --issue intake/task.md --out task.md
           else
             PYTHONPATH=factory python3 -m factory.review "$ROLE" --repo target --patch change/change.patch \
-              --issue intake/task.md --review change/review.json --out task.md
+              --issue intake/task.md --review change/review.json --proof change/proof.json --out task.md
           fi
       - name: The agent
         id: agent

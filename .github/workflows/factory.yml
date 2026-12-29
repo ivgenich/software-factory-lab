@@ -155,9 +155,23 @@ jobs:
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
-  repair:
+  # A script runs the reviewer's own tests. It drops no finding: it only says which ones a test shows.
+  prove:
     needs: [intake, review]
     if: ${{ needs.review.outputs.verdict == 'reject' }}
+    uses: ./.github/workflows/prove.yml
+    permissions:
+      contents: read
+    with:
+      change: coder
+      target: ${{ inputs.target }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+
+  repair:
+    needs: [intake, review, prove]
+    if: ${{ !cancelled() && needs.review.outputs.verdict == 'reject' }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -173,7 +187,22 @@ jobs:
 
   verify-repair:
     needs: [intake, repair]
+    if: ${{ !cancelled() && needs.repair.result == 'success' }}
     uses: ./.github/workflows/verify.yml
+    permissions:
+      contents: read
+    with:
+      change: repair
+      target: ${{ inputs.target }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+
+  # The same tests on the repair: is what they showed gone?
+  prove-repair:
+    needs: [intake, verify-repair]
+    if: ${{ !cancelled() && needs.verify-repair.outputs.ok == 'true' }}
+    uses: ./.github/workflows/prove.yml
     permissions:
       contents: read
     with:
@@ -219,7 +248,7 @@ jobs:
 
   # Shows the owner the whole change before the publish job asks for approval. No secret and no write access.
   preview:
-    needs: [intake, classify, triage, build, verify, review, repair, verify-repair, release-note, lessons]
+    needs: [intake, classify, triage, build, verify, review, prove, repair, verify-repair, prove-repair, release-note, lessons]
     # Also after a failed build or check: every started run ends with one comment.
     if: ${{ !cancelled() && needs.intake.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -289,6 +318,16 @@ jobs:
         continue-on-error: true
         with:
           name: repair-checked
+          path: run/repair
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: coder-proof
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: repair-proof
           path: run/repair
       - id: preview
         name: What would be published
@@ -364,6 +403,16 @@ jobs:
         continue-on-error: true
         with:
           name: repair-checked
+          path: run/repair
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: coder-proof
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: repair-proof
           path: run/repair
       - id: token
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
