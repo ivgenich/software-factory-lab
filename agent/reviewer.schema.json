@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "summary", "findings"],
+  "properties": {
+    "verdict": {"type": "string", "enum": ["approve", "reject"]},
+    "summary": {"type": "string", "description": "What you checked and what it showed, in one to three plain sentences."},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "place", "problem", "evidence"],
+        "properties": {
+          "severity": {"type": "string", "enum": ["blocking", "note"]},
+          "place": {"type": "string", "description": "file.py:line"},
+          "problem": {"type": "string"},
+          "evidence": {"type": "string", "description": "What you ran, what came out and what should have. Empty for a note without a run."}
+        }
+      }
+    }
+  }
+}

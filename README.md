@@ -23,6 +23,8 @@ A run that `intake` refuses (closed issue, no open rc branch, branch already the
 - `targets/`: one `.json` (settings) and one `.md` (notes for the agent) for each target repository.
   To add a target, add the two files and its name to `options` in the workflow.
 - `agent/`: the agent's instructions, its sandbox settings, the form of its answer, and `run.sh`.
+- `agent/reviewer.md` and `factory/review.py`: a second agent that tries to break a finished change. It is not part of the
+  line yet: first an experiment has to show that it stops wrong changes without stopping right ones.
 - `factory/`: the scripts. Python's standard library only.
 - `experiments/`: past fixes played again to measure what each station adds. Started by hand with the `Experiment`
   workflow, which has no key to any target.

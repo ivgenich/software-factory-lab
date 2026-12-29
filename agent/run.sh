@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
-# Run the one agent in the target checkout. Usage: agent/run.sh TARGET REPO TASK ANSWER
+# Run one agent in the target checkout. Usage: agent/run.sh TARGET REPO TASK ANSWER
 # Needs ANTHROPIC_API_KEY. BUDGET_USD and MODEL can be set; the turn limit is a second brake.
 # PROMPT=single gives the short prompt an experiment compares with, without the notes on the target.
+# PROMPT=reviewer runs the reviewer: no edit tool, and its own answer form.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 target=$1 repo=$2 task=$(realpath "$3") answer=$(realpath -m "$4")
 notes=$here/../targets/$target.md
 rules_file=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["rules_file"])' "$here/../targets/$target.json")
+prompt=${PROMPT:-coder}
+schema=$here/result.schema.json tools=Bash,Read,Edit
+if [ "$prompt" = reviewer ]; then
+	schema=$here/reviewer.schema.json tools=Bash,Read
+fi
 rules=$(mktemp)
 trap 'rm -f "$rules"' EXIT
 {
-	cat "$here/${PROMPT:-coder}.md"
-	if [ "${PROMPT:-coder}" != single ]; then
+	cat "$here/$prompt.md"
+	if [ "$prompt" != single ]; then
 		echo
 		cat "$notes"
 	fi
@@ -21,16 +27,18 @@ trap 'rm -f "$rules"' EXIT
 cd "$repo"
 # "Edit(./**)" would follow the agent's cd and refuse files outside that folder; "//" starts an absolute path.
 root=$(pwd -P)
+edit=()
+if [ "$prompt" != reviewer ]; then edit=(--allowedTools "Edit(/$root/**)"); fi
 # --bare: no hooks, plugins, MCP servers or CLAUDE.md from the checkout. Its rules come in through $rules instead.
 # --setting-sources user: the checkout's own .claude/settings.json is not read either.
 code=0
 claude --bare -p \
 	--setting-sources user --settings "$here/settings.json" --strict-mcp-config \
-	--tools "Bash,Read,Edit" --allowedTools "Edit(/$root/**)" \
+	--tools "$tools" "${edit[@]}" \
 	--permission-mode dontAsk --permission-prompts none \
 	--model "${MODEL:-claude-opus-5-6}" --effort "${EFFORT:-medium}" \
 	--max-budget-usd "${BUDGET_USD:-5}" --max-turns "${MAX_TURNS:-120}" \
 	--append-system-prompt-file "$rules" \
-	--output-format json --json-schema "$(cat "$here/result.schema.json")" \
+	--output-format json --json-schema "$(cat "$schema")" \
 	--no-session-persistence <"$task" >"$answer" || code=$?
 echo "claude ended with $code"
