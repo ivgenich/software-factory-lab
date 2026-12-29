@@ -94,4 +94,4 @@ Start `Watch` by hand to see what it would start, without starting it.
 
 ## Not there yet
 
-The planner (written, being measured in [experiment 6](experiments/006/README.md)).
+The planner is written but stays out: in [experiment 6](experiments/006/README.md) it made a run 48 % dearer and the code no better.
