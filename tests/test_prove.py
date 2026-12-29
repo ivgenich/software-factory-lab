@@ -106,6 +106,13 @@ class Experiment(Repo):
         kinds = [row["kind"] for row in proof_experiment.matrix(experiment.load("008"))]
         self.assertEqual(kinds, ["wrong"] * 10 + ["right"] * 10)
 
+    def test_the_second_round_repairs_only_the_rejected_right_changes(self):
+        plan = experiment.load("008")
+        rows = proof_experiment.matrix(plan, "right")
+        self.assertEqual([(r["case"], r["kind"]) for r in rows], [(c, "right") for c in (1, 2, 6, 8, 9, 10)])
+        self.assertTrue(experiment.has_room(plan, "right", ["cost-repair-1-right-0.6", "cost-repair-2-right-2.4"]))
+        self.assertFalse(experiment.has_room(plan, "right", ["cost-repair-1-right-0.6", "cost-repair-2-right-2.5"]))
+
     def test_a_grade_and_its_table(self) -> None:
         run = self.tmp / "run"
         (run / "repair").mkdir(parents=True)
