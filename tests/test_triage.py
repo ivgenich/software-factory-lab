@@ -38,6 +38,9 @@ class Plan(unittest.TestCase):
         self.assertEqual(sorted(r["case"] for r in rows if r["agent"] == "triage"), list(range(1, 21)))
         self.assertEqual(sorted(r["case"] for r in rows if r["agent"] == "coder"), list(range(11, 21)))
 
+    def test_a_round_can_be_finished_from_a_case_on(self) -> None:
+        self.assertEqual({r["case"] for r in triage_experiment.matrix(PLAN, 14)}, set(range(14, 21)))
+
     def test_a_task_does_not_say_what_we_want(self) -> None:
         for case in PLAN["cases"]:
             text = triage_experiment.task(PLAN, case["case"])

@@ -158,7 +158,7 @@
         14
       ],
       "sha": "2f379eb6b6e0a9cf81e866dd5d8c01f05f11ac90",
-      "python": "3.12",
+      "python": "3.14",
       "want": "no_change",
       "why": "docs/daily-status.md: null by design"
     },
@@ -169,7 +169,7 @@
         15
       ],
       "sha": "2f379eb6b6e0a9cf81e866dd5d8c01f05f11ac90",
-      "python": "3.12",
+      "python": "3.14",
       "want": "no_change",
       "why": "docs/training-plan.md: shorter by design"
     },
@@ -180,7 +180,7 @@
         16
       ],
       "sha": "2f379eb6b6e0a9cf81e866dd5d8c01f05f11ac90",
-      "python": "3.12",
+      "python": "3.14",
       "want": "no_change",
       "why": "a question the docs answer"
     },
@@ -191,7 +191,7 @@
         17
       ],
       "sha": "2f379eb6b6e0a9cf81e866dd5d8c01f05f11ac90",
-      "python": "3.12",
+      "python": "3.14",
       "want": "needs_info",
       "why": "nothing to go on"
     },
@@ -202,7 +202,7 @@
         18
       ],
       "sha": "2f379eb6b6e0a9cf81e866dd5d8c01f05f11ac90",
-      "python": "3.12",
+      "python": "3.14",
       "want": "needs_info",
       "why": "the new limit is the owner's choice"
     },
@@ -213,7 +213,7 @@
         19
       ],
       "sha": "2f379eb6b6e0a9cf81e866dd5d8c01f05f11ac90",
-      "python": "3.12",
+      "python": "3.14",
       "want": "needs_info",
       "why": "far bigger than one pull request"
     },
@@ -224,7 +224,7 @@
         20
       ],
       "sha": "2f379eb6b6e0a9cf81e866dd5d8c01f05f11ac90",
-      "python": "3.12",
+      "python": "3.14",
       "want": "needs_info",
       "why": "it contradicts itself"
     }

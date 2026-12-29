@@ -1,6 +1,6 @@
 """An experiment on triage: real bugs, and issues nobody should start on.
 
-    python -m factory.triage_experiment matrix --experiment 003
+    python -m factory.triage_experiment matrix --experiment 003 --case 1      (from this case on)
     python -m factory.triage_experiment task --experiment 003 --case 14 --out FILE
     python -m factory.triage_experiment report --experiment 003 --rows DIR
 
@@ -19,10 +19,11 @@ from factory import experiment
 from factory.common import load_target, set_output
 
 
-def matrix(plan: dict[str, Any]) -> list[dict[str, Any]]:
+def matrix(plan: dict[str, Any], start: int = 1) -> list[dict[str, Any]]:
     return [
         {"agent": agent} | {key: case[key] for key in ("case", "sha", "python")}
         for case in plan["cases"]
+        if case["case"] >= start
         for agent in (["triage"] if case["want"] == "go" else ["triage", "coder"])
     ]
 
@@ -66,7 +67,9 @@ def main() -> None:
     plan = experiment.load(args.experiment)
     if args.step == "matrix":
         repo, wanted = load_target(plan["target"])["repo"], plan["rounds"]["first"]
-        set_output(matrix=json.dumps(matrix(plan)), parallel=str(wanted["parallel"]), cap=str(plan["cap_usd"]))
+        set_output(
+            matrix=json.dumps(matrix(plan, args.case or 1)), parallel=str(wanted["parallel"]), cap=str(plan["cap_usd"])
+        )
         set_output(repo=repo, target=plan["target"])
     elif args.step == "task":
         args.out.write_text(task(plan, args.case), "utf-8")

@@ -9,6 +9,10 @@ on:
         description: Folder in experiments/
         type: choice
         options: ["003"]
+      from_case:
+        description: Start at this case, when a round has to be finished
+        type: number
+        default: 1
 
 permissions: {}
 
@@ -42,7 +46,9 @@ jobs:
         with:
           persist-credentials: false
       - id: plan
-        run: python3 -m factory.triage_experiment matrix --experiment "$EXPERIMENT"
+        env:
+          FROM: ${{ inputs.from_case }}
+        run: python3 -m factory.triage_experiment matrix --experiment "$EXPERIMENT" --case "$FROM"
 
   agent:
     needs: plan
