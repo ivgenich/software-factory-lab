@@ -211,7 +211,12 @@ class Publish(Repo):
     OK = {"ok": True, "gate": [], "checks": [], "proof": [{"module": "m", "fails_before": True, "passes_after": True}]}
 
     def test_a_pull_request(self) -> None:
-        self.assertIn("action: pr", self.go(self.DONE, self.OK, self.GOOD))
+        out = self.go(self.DONE | {"summary": "::warning::hi"}, self.OK, self.GOOD)
+        self.assertIn("action: pr", out)
+        self.assertIn("+++ b/ext/calc.py", out)
+        pause = out.split("::stop-commands::")[1].split("\n")[0]
+        self.assertLess(out.index("::stop-commands::"), out.index("::warning::hi"))
+        self.assertTrue(out.endswith(f"::{pause}::\n"))
 
     def test_a_forged_verdict_does_not_pass_the_gate(self) -> None:
         self.assertIn("gate refused", self.go(self.DONE, self.OK, self.GOOD | {".github/workflows/x.yml": "x\n"}))

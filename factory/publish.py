@@ -11,6 +11,7 @@ import argparse
 import base64
 import json
 import os
+import secrets
 from pathlib import Path
 from typing import Any
 
@@ -93,7 +94,13 @@ def main() -> None:
         body = report.pr_body(result, verify, run, issue, args.run_url)
     if args.dry_run:
         print(f"DRY RUN: nothing is pushed or posted.\naction: {action}\nbase: {run['base']}")
+        # GitHub reads "::" lines in a log as commands, and this text comes from the agent.
+        pause = secrets.token_hex(16)
+        print(f"::stop-commands::{pause}")
         print(f"title: {title}\n\n{body}" if action == "pr" else report.comment(first, detail, run, args.run_url))
+        if action == "pr":
+            print("\nTHE CHANGE\n" + (args.run / "change.patch").read_text("utf-8", "replace"))
+        print(f"::{pause}::")
         return
     api = GitHub(target["repo"], os.environ["FACTORY_TOKEN"])
     if action == "pr":
