@@ -18,11 +18,16 @@ from pathlib import Path
 from typing import Any
 
 from factory import junit
+from factory.evidence import COMMAND
 from factory.junit import NOT_ENDED, NOT_LOADED
 
 HOOKS = "beforeAll or afterAll"  # as the name of what failed: a report says that one did, not which one
 # What stands in the report of a module without a test. Jest and Vitest call such a module failed, too.
 EMPTY = re.compile(r"must contain at least one test|^No test suite found in file |^No test found in suite ")
+
+
+# A test that passes because it fails, and its title when it is plain text. The reports call it passed.
+INVERTED = re.compile(r"""\.(?:fails|failing)\b(?:\(\s*(['"`])(.*?)\1)?|\bfails\s*:\s*true""")
 
 
 def used(target: dict[str, Any]) -> bool:
@@ -84,6 +89,26 @@ def states(tests: list[dict[str, Any]]) -> dict[str, str]:
     return found
 
 
+def source(module: Path) -> str:
+    return module.read_text("utf-8", "replace") if module.is_file() else ""
+
+
+def without_inverted(found: dict[str, Any], text: str) -> dict[str, Any]:
+    """The outcome, where an expected failure counts as skipped: nobody would hear that it fails.
+
+    When the text does not say which tests these are, no test of the module counts as passed.
+    """
+    titles = [match[2] for match in INVERTED.finditer(text)]
+    plain = all(title and "\\" not in title and "${" not in title for title in titles)
+    tests = {
+        name: "skipped"
+        if state == "passed" and titles and (not plain or any(name.endswith(title) for title in titles))
+        else state
+        for name, state in found.get("tests", {}).items()
+    }
+    return found | {"tests": tests} if tests else found
+
+
 def as_run(found: dict[str, Any]) -> dict[str, Any]:
     """An outcome in the form of evidence.py."""
     run: dict[str, Any] = {"state": "ran", "failed": None, "unnamed": 0, "hidden": 0}
@@ -92,7 +117,11 @@ def as_run(found: dict[str, Any]) -> dict[str, Any]:
         return run | {"state": "not_loaded" if error == NOT_LOADED else "not_finished"}
     if broken := found.get("broken"):
         return run | {"state": "not_loaded", "failed": {*found["failed"], *broken}, "broken": broken}
-    return run | ({"failed": set(found["failed"])} if found["ran"] else {"state": "no_tests"})
+    if found["ran"]:
+        return run | {"failed": set(found["failed"])}
+    return run | (
+        {"failed": set(), "idle": True} if run["tests"] or run["groups"] else {"state": "no_tests"}
+    )  # all of them skipped
 
 
 def run(
@@ -116,10 +145,12 @@ def run(
     try:
         text, full = read(name), str(repo.resolve() / module)
         found = junit.outcome(text) if form == "pytest" else outcome(json.loads(text), full, form == "vitest")
+        if form != "pytest":
+            found = without_inverted(found, source(repo / module))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         found = {"error": NOT_ENDED}
     finally:
         report.unlink(missing_ok=True)
     if not passed and not found.get("failed") and not found.get("broken") and found.get("ran"):
-        found = {"error": "its tests passed, but the command failed"}
+        found |= {"broken": [COMMAND]}
     return found, output

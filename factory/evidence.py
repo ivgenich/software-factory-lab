@@ -7,8 +7,8 @@ One run of a module is a dict:
 - "tests": each test by its full name, as "passed", "failed", "skipped" or "unknown". A test marked as an expected
   failure counts as skipped, for nobody hears of its failure, and so does one with a subtest that was skipped.
 - "groups": classes and modules that were skipped whole, so their tests are not in "tests".
-- "broken": tests of which only a fixture failed, when the runner tells them apart. The state is "not_loaded" then, and
-  they are not in "tests": what a set-up did says nothing about the test.
+- "broken": tests of which only a fixture failed, when the runner tells them apart, or COMMAND. The state
+  is "not_loaded" then. The tests are not in "tests": what a set-up did says nothing about the test.
 - "unnamed" and "hidden": how many tests ran, and how many were skipped, without the output saying which.
 
 Kinds of evidence, the strongest first:
@@ -44,6 +44,7 @@ ENDED = re.compile(r"^(?:OK|FAILED)(?: \((.*)\))?$", re.MULTILINE)
 SKIP_COUNT = re.compile(r"\b(?:skipped|expected failures)=(\d+)")
 GROUPS = ("setUpClass", "setUpModule", "tearDownClass", "tearDownModule")
 LOADER = "unittest.loader."
+COMMAND = "the command itself, although its tests passed"  # in "broken", as the name of what failed
 JEST_NAME = re.compile(r"""^\s*(?:it|test)(?:\.\w+)?\(\s*(?P<quote>['"`])(?P<name>.*?)(?P=quote)""", re.MULTILINE)
 
 

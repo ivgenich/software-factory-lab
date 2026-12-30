@@ -77,6 +77,7 @@ class Suite(Repo):
             verify.main()
         got = json.loads(out.read_text())
         self.assertEqual(got.pop("suite")["fails_now"], ["ext/tests/test_less.py: T.test_less"])
+        self.assertEqual(written[0].pop("suite")["state"], "not_run")
         self.assertEqual((got["ok"], [got]), (True, written))
 
     def test_a_module_that_does_not_load_any_more(self) -> None:

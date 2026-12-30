@@ -22,6 +22,7 @@ import contextlib
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -140,12 +141,19 @@ def all_skipped(output: str) -> bool:
 
 def captured(command: list[str], cwd: Path, timeout: float) -> tuple[bool, str]:
     """Run COMMAND. One that prints without end is stopped, or it would take this script and its verdict with it."""
-    with subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+    with subprocess.Popen(
+        command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True
+    ) as process:
+
+        def end() -> None:
+            """Also what it left running, which would hold its output open."""
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
 
         def read(stream: Any) -> bytes:
             text = stream.read(MAX_OUTPUT + 1)
             if len(text) > MAX_OUTPUT:
-                process.kill()
+                end()
             return text
 
         with ThreadPoolExecutor(2) as pool:
@@ -153,8 +161,9 @@ def captured(command: list[str], cwd: Path, timeout: float) -> tuple[bool, str]:
             try:
                 process.wait(timeout)
             except subprocess.TimeoutExpired:
-                process.kill()
+                end()
                 raise
+            end()
             said = [part.result() for part in parts]
     if any(len(text) > MAX_OUTPUT for text in said):
         return False, f"stopped after it printed {MAX_OUTPUT} bytes"
@@ -417,7 +426,7 @@ def main() -> None:
     start, target = time.monotonic(), load_target(args.target)
     check_jail(args.repo)
     report = {"patch_sha256": sha256(args.patch)} | verify(args.patch, args.repo, target)
-    write_json(args.out, report)
+    write_json(args.out, report | {"suite": suite.not_run("it was stopped before its end")})
     set_output(ok=str(report["ok"]).lower())
     # The verdict is written. What follows can only add to the file.
     left = SUITE_END - (time.monotonic() - start)

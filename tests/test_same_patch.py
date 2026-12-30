@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import sys
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -121,6 +122,11 @@ class Small(Repo):
             passed, said = verify.run(["yes"], self.repo, 30)
             self.assertEqual((passed, said), (False, "stopped after it printed 1000 bytes"))
             self.assertEqual(verify.run(["echo", "a"], self.repo, 30), (True, "a\n"))
+        # What a command leaves running does not hold up the script, with or without the jail.
+        start = time.monotonic()
+        self.assertEqual(verify.run(["sh", "-c", "sleep 20 & echo a"], self.repo, 30), (True, "a\n"))
+        self.assertFalse(verify.run(["sh", "-c", "sleep 20 & wait"], self.repo, 1)[0])
+        self.assertLess(time.monotonic() - start, 10)
         self.assertIn("stopped after 1 seconds", verify.run(["sleep", "9"], self.repo, 1)[1])
 
     def test_a_script_that_is_called_ci_needs_no_lockfile(self) -> None:
