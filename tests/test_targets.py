@@ -52,6 +52,8 @@ class Settings(unittest.TestCase):
             ({"test_command": ["python", "-m", "pytest", "{name}"]}, "pytest, which is not supported yet"),
             ({"test_command": ["node_modules/.bin/vitest", "run", "{name}"]}, "vitest, which is not supported yet"),
             ({"test_format": "vitest", "test_cwd": None}, "it has to be unittest or jest"),
+            ({"suite_minutes": 16}, "suite_minutes"),
+            ({"suite_minutes": True}, "suite_minutes"),
         ):
             with self.subTest(word):
                 self.assertIn(word, " ".join(common.wrong_settings(good | change)))

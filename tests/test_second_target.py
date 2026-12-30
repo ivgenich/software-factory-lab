@@ -91,6 +91,17 @@ class JestTarget(Repo):
         )
         self.assertEqual(found["removed_tests"], ["calc.spec.ts: add(1, 2) == -1"])
 
+    def test_the_whole_suite_of_every_package(self) -> None:
+        two = "services/two/src/calc.spec.ts"
+        self.target["test_paths"] = ["services/*.spec.ts"]
+        self.commit({"services/two/package.json": "{}", "services/two/src/calc.ts": OLD, two: "add(2, 2) == 5\n"})
+        self.commit({"services/one/src/old.spec.ts": "add(3, 1) == 2\nadd(3, 0) == 3\n"})
+        self.assertTrue(self.verified({CODE: NEW, SPEC: "add(1, 2) == 3\n"})["ok"])
+        found = verify.both_suites(self.repo, self.target, 60)
+        self.assertEqual(found["fails_now"], ["services/one/src/old.spec.ts: add(3, 1) == 2"])
+        self.assertEqual(found["failed_already"], [f"{two}: add(2, 2) == 5"])
+        self.assertEqual((found["old_code"]["modules"], found["new_code"]["modules"]), (2, 3))
+
     @unittest.skipUnless(JAIL, "bubblewrap does not run here")
     def test_the_proof_inside_the_jail_with_a_build(self) -> None:
         """The report and what a build wrote stay in the copy: the module, the checks and nothing else see them."""

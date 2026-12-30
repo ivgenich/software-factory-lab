@@ -178,6 +178,8 @@ Start it without an issue number first: that only checks the settings and costs 
   test, so a monorepo works. `review_test_name` is the file name of the reviewer's tests; they go beside the first test the change touches.
 - `test_build` runs before the tests each time the code changes, for packages that others read compiled.
 - `code_suffixes` says which files are code (`.py` if missing): the proof puts these back to see the new tests fail.
+- `suite_minutes` (10 if missing, at most 15, 0 turns it off): after a change passed, every module that `test_paths` fits runs without
+  and with the change, this long at most for each. The pull request names what fails now and did not before. It decides nothing.
 - The breaks on purpose know only Python. For other languages the pull request says that this was not measured.
 
 ## Limits
