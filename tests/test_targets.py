@@ -46,7 +46,7 @@ class Settings(unittest.TestCase):
             ({"base_branch_pattern": "("}, "regular expression"),
             ({"python": "3.9"}, "3.12"),
             ({"checks": ["ruff check"]}, "list of words"),
-            ({"test_paths": ["tests/test_*.py"]}, "test_paths"),
+            ({"test_paths": []}, "test_paths"),
             ({"test_command": ["pytest"]}, "{name}"),
         ):
             with self.subTest(word):

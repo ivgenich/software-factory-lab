@@ -18,10 +18,10 @@ A dry run of the whole line on another issue [cost $0.74](https://github.com/ivg
 
 What your repository has to be today:
 
-- **Public.** The first job reads it without a key of yours, and the logs of a run here, with the whole change in them, are as
-  public as this repository.
-- **Python 3.12 or later, with tests that print what `unittest` prints**, in a folder `tests` inside another folder, such as
-  `app/tests/test_*.py`. The proof reads that output. pytest's is not understood.
+- **Public**, when it runs here: the first job reads it without a key of yours, and the logs of a run, with the whole change in
+  them, are as public as this repository. [A private one](#a-private-target) runs the same jobs in its own Actions.
+- **Python 3.12 or later, with tests that print what `unittest` prints**, or [Node.js with Jest](#another-kind-of-target). The proof
+  reads that output. pytest's is not understood.
 - With a file of rules for agents (`AGENTS.md` or another name). It can be short.
 
 The settings that come with this repository are for one target, `coach-mcp-for-garmin`. To use yours:

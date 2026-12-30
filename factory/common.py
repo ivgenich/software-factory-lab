@@ -78,19 +78,11 @@ def wrong_settings(target: dict[str, Any]) -> list[str]:
             found.append(f"`{key}` has to be a list of commands, each a list of words")
     if target.get("test_format", "unittest") not in ("unittest", "jest"):
         found.append("`test_format` has to be unittest or jest")
-    if jest:
-        words = " ".join(map(str, target["test_command"]))
-        found += [
-            f"`test_command` does not say where {word} goes" for word in ("{path}", "{report}") if word not in words
-        ]
-        if not target["test_paths"]:
-            found.append("`test_paths` is empty")
-        return found
-    if not target["test_paths"] or not all("/tests/" in str(path) for path in target["test_paths"]):
-        # verify.py tells tests from code by this folder. Without it a test that proves nothing would pass.
-        found.append("every entry of `test_paths` has to have a folder `tests` inside another folder, as in app/tests/")
-    if not any("{name}" in str(part) for part in target["test_command"]):
-        found.append("`test_command` does not say where the module's {name} goes")
+    if not target["test_paths"]:
+        found.append("`test_paths` is empty")
+    words = " ".join(map(str, target["test_command"]))
+    needed = ("{path}", "{report}") if jest else ("{name}",)
+    found += [f"`test_command` does not say where the test's {word} goes" for word in needed if word not in words]
     return found
 
 
