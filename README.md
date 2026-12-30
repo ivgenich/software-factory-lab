@@ -6,11 +6,26 @@ One GitHub issue goes in. One draft pull request or one comment comes out. Claud
 review it. Plain scripts run the tests and decide what counts. A person approves the result before anything is written to the
 target repository, and nothing here merges a pull request or closes an issue.
 
-**A real example:** [this issue](https://github.com/ivgenich/coach-mcp-for-garmin/issues/47) became
-[this draft pull request](https://github.com/ivgenich/coach-mcp-for-garmin/pull/48) in
-[this run](https://github.com/ivgenich/software-factory-lab/actions/runs/52493861147), for about $0.27. That was before there was a
-reviewer. A later dry run with the reviewer, on another issue,
-[cost $0.74](https://github.com/ivgenich/software-factory-lab/actions/runs/52593765122).
+**A real example:** [this issue](https://github.com/ivgenich/coach-mcp-for-garmin/issues/58) became
+[this draft pull request](https://github.com/ivgenich/coach-mcp-for-garmin/pull/59) in
+[this run](https://github.com/ivgenich/software-factory-lab/actions/runs/52732635179). It cost $0.76 and took about half an hour, most of
+it without AI, and then waited for an approval. This is what the owner saw before anything was written to the repository:
+
+<img src="docs/images/preview.png" width="620" alt="The preview of the run: an approval code, the title and summary of the draft pull request marked NEEDS_REVIEW because one requirement has no test, a table that says the test module fails on the old code and passes on the new code, and nine checks that passed.">
+
+*Shortened, and drawn again from the text in the run's log, because GitHub shows the page itself to signed-in people.*
+
+## Why not just one agent?
+
+For the fix alone, one agent may be all you need. In [our own test](docs/results.md#1-is-the-factory-better-than-one-agent) it opened a
+right fix for 9 of 10 bugs, and an early version of this line for 8. What the line adds is about trusting a change you did not write:
+
+- **Proof you can check.** Scripts, not the agent, show that a test fails without the change and passes with it.
+- **Less that can go wrong.** No agent has a key that can write to your repository, and the tests run without a network.
+- **Your decision.** You see the whole change first. Your approval holds for exactly those files.
+- **Open doubts.** A missing test or an open finding is at the top of the pull request, not hidden in a log.
+
+It costs more steps and more waiting than one agent. For a small change that you would read closely anyway, that may not be worth it.
 
 ## The line
 
@@ -52,9 +67,14 @@ The first two lead to a draft pull request. None of them says that a change is r
 
 ## What was measured
 
-All of it on the owner's own repository, with small samples. [All results](docs/results.md), the bad ones too:
+Small samples, all on the owner's own repositories. [All results](docs/results.md), the bad ones too:
 
-- The line opened a right fix for **8 of 10** past bugs. One agent with a short prompt did it for 9 of 10.
+- **Python, 10 harder past bugs, told vaguely as a user would:** a right fix for **9 of 10** and one wrong one, for $1.15 to $3.33 each.
+  With so few cases the real share could be anywhere from about 55 % to almost 100 %.
+- **Python, 10 easier past bugs with precise issues:** an early version of the line opened a right fix for **8 of 10**, and one agent with
+  a short prompt for 9 of 10. These are other bugs, so the 9 above is not a sign of progress.
+- **TypeScript, 7 real bugs in a private repository:** **7 of 7** fixed, for about $1 each. The issues were precise, which makes it
+  easier, and you cannot check this one yourself.
 - The reviewer caught **10 of 10** mistakes that we had planted, but found only **3 of 13** real bugs in old changes.
 - It also rejected **5 of 10** real fixes, and 6 of 10 in a later round. Most of what it found there was a real problem.
 - One repair round made **9 of 10** wrong changes right.
@@ -77,22 +97,13 @@ The [install guide](docs/install.md) has the details, what your repository needs
 
 - Read the whole change and its tests before you approve. An issue is text from anyone and can mislead an agent, a test can prove
   little, and a test written to deceive can forge its own result. [SECURITY.md](SECURITY.md) says what is protected and what is not.
-- These parts are covered by this repository's tests but **have not run on GitHub end to end yet**: the approval code, the outcomes
-  other than `CHECKS_PASSED`, and "Re-run failed jobs" with the new checks.
+- Some parts have [not run on GitHub end to end yet](docs/how-it-works.md#what-has-not-run-end-to-end-yet), such as the repair round in
+  the full line. This repository's tests cover them.
 - pytest and Vitest were tested with recorded reports and tried in the jail. No real target uses them yet.
 - Without a fork a run ends at the preview. It opens no pull request, so for a private repository none does.
 - The budget is Claude Code's own estimate, so a bill can go a little past it. With less than about $3 the reviewer can run out.
 
-## Folders and tests
+## Read more
 
-- `.github/workflows/`: `line.yml` has the jobs from `intake` to `preview`, and `factory.yml` adds the ones that write.
-- `factory/`: the scripts, with Python's standard library only. `agent/`: the agents' instructions, sandbox settings and answer forms.
-- `targets/`: the settings and the notes for each target repository.
-- `experiments/`: what was measured, with cases, predictions and results. Started by hand, without a key to any target.
-- `docs/`: [install](docs/install.md), [how it works](docs/how-it-works.md), [results](docs/results.md), and the template for a target.
-- `tests/`: run them with Python 3.12 or later. Some are skipped when bubblewrap or pytest is missing. Every pull request here
-  runs them, with `ruff`.
-
-```sh
-python3 -B -m unittest discover -s tests
-```
+- [Install guide](docs/install.md), [how it works](docs/how-it-works.md), [all results](docs/results.md) and [security](SECURITY.md)
+- [The folders, and how to run the tests](docs/how-it-works.md#folders-and-tests)
