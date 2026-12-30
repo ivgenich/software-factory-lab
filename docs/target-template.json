@@ -1,0 +1,23 @@
+{
+  "repo": "YOU/YOUR-REPO",
+  "owner": "YOU",
+  "app_login": "YOUR-APP[bot]",
+  "python": "3.13",
+  "rules_file": "AGENTS.md",
+  "release_note_language": "English",
+  "setup": [["python", "-m", "pip", "install", "--quiet", "-r", "requirements.txt"]],
+  "base_branch_pattern": "^main$",
+  "forbidden_paths": [
+    ".github/**", ".claude/**", "*/.claude/*", ".mcp.json", ".vscode/*", ".devcontainer/*",
+    "AGENTS.md", "*/AGENTS.md", "CLAUDE.md", "*/CLAUDE.md", "CLAUDE.local.md",
+    "Dockerfile", "compose*.yaml", "pyproject.toml", "ruff.toml", "requirements*.txt", "uv.lock",
+    ".gitattributes", "*/.gitattributes", "sitecustomize.py", "*/sitecustomize.py"
+  ],
+  "allowed_exceptions": [],
+  "test_paths": ["app/tests/test_*.py"],
+  "max_files": 10,
+  "max_changed_lines": 600,
+  "test_command": ["python", "-B", "-m", "unittest", "discover", "-s", "tests", "-t", "tests", "-p", "{name}"],
+  "test_cwd": "app",
+  "checks": [["python", "-m", "compileall", "-q", "app"]]
+}

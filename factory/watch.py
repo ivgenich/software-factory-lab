@@ -121,8 +121,14 @@ def main() -> None:
     left = RUNS_A_DAY - sum(r["created_at"] >= ago(1) for r in runs)
     for issue in candidates(issues, target["owner"]):
         number = issue["number"]
-        events, comments = issues.pages(f"issues/{number}/events"), issues.pages(f"issues/{number}/comments")
-        stop = why_not(issue, events, comments, last_edit(target["repo"], number, token), runs, args.target, target)
+        try:
+            events, comments = issues.pages(f"issues/{number}/events"), issues.pages(f"issues/{number}/comments")
+            edited = last_edit(target["repo"], number, token)
+        except (OSError, RuntimeError) as error:
+            # One issue that cannot be read, such as one with thousands of comments, does not hold up the others.
+            print(f"issue {number}: not started, it could not be read: {error}")
+            continue
+        stop = why_not(issue, events, comments, edited, runs, args.target, target)
         if not stop and left < 1:
             stop = f"{RUNS_A_DAY} runs in the last 24 hours, it waits"
         if stop:

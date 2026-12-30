@@ -12,7 +12,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from factory.common import write_json
+from factory.common import set_output, write_json
 
 
 def main() -> None:
@@ -31,9 +31,13 @@ def main() -> None:
         {key: answer.get(key) for key in ("subtype", "is_error", "num_turns", "total_cost_usd", "permission_denials")}
     )
     cost = answer.get("total_cost_usd")
-    write_json(args.out / "cost.json", {"cost_usd": cost, "turns": answer.get("num_turns")})
     good = not answer.get("is_error", True) and answer.get("subtype") == "success"
-    write_json(args.out / "result.json", (answer.get("structured_output") or {}) if good else {})
+    ended = "success" if good else "error" if answer.get("subtype") in (None, "success") else str(answer["subtype"])
+    write_json(args.out / "cost.json", {"cost_usd": cost, "turns": answer.get("num_turns"), "ended": ended})
+    result = (answer.get("structured_output") or {}) if good else {}
+    write_json(args.out / "result.json", result)
+    # The checks and the reviewer only look at a change its author calls done.
+    set_output(status="done" if result.get("status") == "done" else "")
     base = ["git", f"--git-dir={args.git_dir.resolve()}", f"--work-tree={args.repo.resolve()}"]
     subprocess.run([*base, "add", "--all", "."], cwd=args.repo, check=True)
     patch = subprocess.run(
