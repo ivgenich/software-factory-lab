@@ -65,10 +65,15 @@ def spent(names: list[str], cap: float) -> float:
     return total
 
 
+def cap(plan: dict[str, Any], name: str) -> float:
+    """What one run may cost. A round can set less than the whole experiment."""
+    return plan["rounds"][name].get("cap_usd", plan["cap_usd"])
+
+
 def has_room(plan: dict[str, Any], name: str, names: list[str]) -> bool:
     """Every run that may be going on now can reach its cap, and the round still stays under its stop."""
-    wanted = plan["rounds"][name]
-    return spent(names, plan["cap_usd"]) + wanted["parallel"] * plan["cap_usd"] <= wanted["stop_usd"]
+    wanted, most = plan["rounds"][name], cap(plan, name)
+    return spent(names, most) + wanted["parallel"] * most <= wanted["stop_usd"]
 
 
 def case_task(experiment: str, case: int) -> str:
@@ -265,7 +270,7 @@ def main() -> None:
         target = load_target(plan["target"])
         wanted = plan["rounds"][args.round]
         set_output(matrix=json.dumps(matrix(plan, args.round)), parallel=str(wanted["parallel"]))
-        set_output(repo=target["repo"], target=plan["target"], cap=str(plan["cap_usd"]))
+        set_output(repo=target["repo"], target=plan["target"], cap=str(cap(plan, args.round)))
     elif args.step == "room":
         api = GitHub(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_TOKEN"])
         names, page = [], 1
@@ -274,7 +279,7 @@ def main() -> None:
         ]:
             names += [row["name"] for row in part]
             page += 1
-        print(f"spent so far: ${spent(names, plan['cap_usd']):.2f}")
+        print(f"spent so far: ${spent(names, cap(plan, args.round)):.2f}")
         if not has_room(plan, args.round, names):
             raise SystemExit("Not started: the round's stop is near.")
     elif args.step == "task":

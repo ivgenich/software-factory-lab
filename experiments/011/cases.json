@@ -1,0 +1,102 @@
+{
+  "target": "coach-mcp-for-garmin",
+  "cap_usd": 1.5,
+  "arms": [
+    "old",
+    "new"
+  ],
+  "rounds": {
+    "first": {
+      "parallel": 2,
+      "stop_usd": 11
+    },
+    "rest": {
+      "cases": [6],
+      "parallel": 2,
+      "cap_usd": 1.2,
+      "stop_usd": 2.5
+    }
+  },
+  "cases": [
+    {
+      "case": 1,
+      "before": "f9a948a8ba6bf4309daeac356eae2e0ce7fe9653",
+      "fix": "1b29a8fabf06fc2643e6c0ff4f8072edc726fad5",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "2ff9deae951bfa56e8cad9f18ea26405014b4d7c",
+          "problem": "best efforts join reps across the recovery between them, and a flat session loses its ascent of 0 m"
+        }
+      ]
+    },
+    {
+      "case": 2,
+      "before": "863451c7c16d63a7a3ea0462ef35695e4143d410",
+      "fix": "36214cb94c1a2e2624f044a7a8c35aac32b2f3a6",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "b832b95b77ad2e98443e86c998eb5cb67ee6de25",
+          "problem": "a week that is partly older than the 90 days kept shows check-ins as not made"
+        }
+      ]
+    },
+    {
+      "case": 3,
+      "before": "a4c3235b357aaf909116ab7e209549adfc3fe9a3",
+      "fix": "495b13270cc07851851a37c3b7234764c178841c",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "f347411d582a1850d92f21f251d7ed2e306f70d0",
+          "problem": "an export made while another account is signed in names the wrong account"
+        }
+      ]
+    },
+    {
+      "case": 4,
+      "before": "440d1e17ad64be661e187a6f7869edd527039b38",
+      "fix": "539df11c9cdf85f8e965bb17c0e5bf57092be3f3",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "0cc158e34b7c11625fd6db25b26dc84380feaae4",
+          "problem": "laps that answer after the time limit fail for good, though Garmin has them"
+        },
+        {
+          "commit": "0227d926fc1f47d5e879832a8ee3a428619d8ac6",
+          "problem": "a call with a failed source overwrites the better stored row"
+        },
+        {
+          "commit": "b4669d40716341d0b856f685d798dadc17a38c0f",
+          "problem": "two worker processes can pass the daily share together"
+        }
+      ]
+    },
+    {
+      "case": 5,
+      "before": "74192a7bc0452a8a1c2bcb1dd1f10d94d473e9ca",
+      "fix": "e740cdd4d4a725288c80d64ceed0a055e4e537d3",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "d57e1e1ea5779a7a160491f8e79cf05bf8fc6359",
+          "problem": "every start over stdio gets the text for a local install, also a hosted one"
+        }
+      ]
+    },
+    {
+      "case": 6,
+      "before": "11bf18e4b944747750098a2c1473ce02eaa790c2",
+      "fix": "0cc158e34b7c11625fd6db25b26dc84380feaae4",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "434ef4e36039721caadc646be6a42fa6b9a537bb",
+          "problem": "a file read that ran past its time is marked as nothing to store, for good"
+        }
+      ]
+    }
+  ]
+}

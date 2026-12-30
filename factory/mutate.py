@@ -153,7 +153,13 @@ def pick(rows: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
     return [row[-1] for row in sorted(ranked, key=lambda r: r[:4])[:limit]]
 
 
-def strength(repo: Path, paths: list[str], run: Callable[[], Any], clock: Callable[[], float] = time.monotonic) -> Any:
+def strength(
+    repo: Path,
+    paths: list[str],
+    run: Callable[[], Any],
+    clock: Callable[[], float] = time.monotonic,
+    seconds: float = MAX_SECONDS,
+) -> Any:
     """Try the breaks in PATHS. RUN runs the proof and returns what failed; a break is noticed when that changes.
 
     REPO holds the change in its index and its files, and is put back after every break.
@@ -166,7 +172,7 @@ def strength(repo: Path, paths: list[str], run: Callable[[], Any], clock: Callab
     chosen, start, usual = pick(rows, MAX_BREAKS), clock(), run()
     tried, unnoticed = 0, []
     for row in chosen:
-        if clock() - start > MAX_SECONDS:
+        if clock() - start > seconds:
             break
         file = repo / row["path"]
         try:

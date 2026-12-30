@@ -3,7 +3,7 @@
     python -m factory.history_experiment matrix --experiment 009 [--round first]
     python -m factory.history_experiment prepare --experiment 009 --case 3 --repo DIR --fix DIR --out FILE
     python -m factory.history_experiment grade --experiment 009 --case 3 --clone DIR --now COMMIT \\
-        --review FILE --out FILE
+        --review FILE [--arm old] --out FILE
     python -m factory.history_experiment report --experiment 009 --rows DIR
 
 --repo is a checkout of the commit before the old change, --fix one of the change itself. "grade" costs nothing and is
@@ -24,10 +24,15 @@ from factory.common import git, load_target, set_output, write_json
 
 
 def matrix(plan: dict[str, Any], name: str = "first") -> list[dict[str, Any]]:
-    """A round without a list of cases has them all."""
+    """A round without a list of cases has them all. With "arms", every version of the reviewer gets each case."""
     wanted = plan["rounds"][name].get("cases", [case["case"] for case in plan["cases"]])
     keys = ("case", "before", "fix", "python")
-    return [{key: case[key] for key in keys} for case in plan["cases"] if case["case"] in wanted]
+    return [
+        {key: case[key] for key in keys} | {"arm": arm}
+        for case in plan["cases"]
+        if case["case"] in wanted
+        for arm in plan.get("arms", ["new"])
+    ]
 
 
 def prepare(name: str, case: int, repo: Path, fix: Path) -> str:
@@ -68,14 +73,15 @@ def grade(plan: dict[str, Any], number: int, clone: Path, now: str, found: dict[
 def table(plan: dict[str, Any], rows: list[dict[str, Any]]) -> str:
     lines = ["| Case | Verdict | Cost | Blocking | Shown | Found by its test | Fixed today | The later bug |"]
     lines += ["| --- | --- | --- | --- | --- | --- | --- | --- |"]
-    for row in sorted(rows, key=lambda r: r["case"]):
+    for row in sorted(rows, key=lambda r: (r["case"], r.get("arm", ""))):
         blocking = [f for f in row["findings"] if f["severity"] == "blocking"]
         shown = [f for f in blocking if f["runs"].get("change") == "failed"]
         later = experiment.find(plan, row["case"])["later"]
         same = {name for f in blocking for name in f["same_as"]}
         cost = "unknown" if row["cost_usd"] is None else f"${row['cost_usd']:.2f}"
         fixed = sum(f["runs"]["now"] == "passed" for f in shown)
-        cells = [row["case"], row["verdict"] or "none", cost, len(blocking), len(shown), f"{len(same)} of {len(later)}"]
+        name = f"{row['case']} {row.get('arm', '')}".strip()
+        cells = [name, row["verdict"] or "none", cost, len(blocking), len(shown), f"{len(same)} of {len(later)}"]
         lines.append("| " + " | ".join(map(str, [*cells, fixed, "; ".join(k["problem"] for k in later)])) + " |")
     return "\n".join(lines) + "\n"
 
@@ -87,6 +93,7 @@ def main() -> None:
     parser.add_argument("--round", default="first")
     parser.add_argument("--case", type=int)
     parser.add_argument("--now")
+    parser.add_argument("--arm", default="")
     for name in ("--repo", "--fix", "--clone", "--review", "--rows", "--out"):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
@@ -96,13 +103,16 @@ def main() -> None:
             raise SystemExit("Not started: there is no prediction.")
         wanted = plan["rounds"][args.round]
         set_output(
-            matrix=json.dumps(matrix(plan, args.round)), parallel=str(wanted["parallel"]), cap=str(plan["cap_usd"])
+            matrix=json.dumps(matrix(plan, args.round)),
+            parallel=str(wanted["parallel"]),
+            cap=str(experiment.cap(plan, args.round)),
         )
         set_output(repo=load_target(plan["target"])["repo"], target=plan["target"])
     elif args.step == "prepare":
         args.out.write_text(prepare(args.experiment, args.case, args.repo, args.fix), "utf-8")
     elif args.step == "grade":
-        write_json(args.out, grade(plan, args.case, args.clone, args.now, json.loads(args.review.read_text("utf-8"))))
+        row = grade(plan, args.case, args.clone, args.now, json.loads(args.review.read_text("utf-8")))
+        write_json(args.out, row | ({"arm": args.arm} if args.arm else {}))
     else:
         print(table(plan, [json.loads(p.read_text("utf-8")) for p in sorted(args.rows.glob("*.json"))]))
 
