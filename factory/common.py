@@ -45,9 +45,8 @@ SETTINGS: dict[str, type] = {
     "test_cwd": str,
     "checks": list,
 }
-NODE = {"jest": {"node": str, "review_test_name": str, "code_suffixes": list}}
+NODE = {name: {"node": str, "review_test_name": str, "code_suffixes": list} for name in ("jest", "vitest")}
 MORE: dict[str, dict[str, type]] = {"unittest": {}, "pytest": {"review_test_name": str}, **NODE}  # by "test_format"
-NOT_YET = ("vitest",)  # test runners a target may not use yet; take one out when its output can be read
 
 
 def visible(text: str) -> str:
@@ -111,11 +110,9 @@ def wrong_settings(target: dict[str, Any]) -> list[str]:
     if "{number}" not in target.get("review_test_name", "{number}"):
         found.append("`review_test_name` does not say where the {number} of the finding goes")
     found += [
-        f"`test_command` runs {name}, which is not supported yet"
-        if name in NOT_YET
-        else f"`test_command` runs {name}, so `test_format` has to be {name}"
-        for name in (*MORE, *NOT_YET)
-        if name not in ("unittest", "jest", form) and re.search(rf"(?:^|[\s/]){name}(?![\w-])", words)
+        f"`test_command` runs {name}, so `test_format` has to be {name}"
+        for name in ("pytest", "vitest")
+        if name != form and re.search(rf"(?:^|[\s/]){name}(?![\w-])", words)
     ]
     return found
 

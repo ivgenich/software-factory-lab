@@ -6,6 +6,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -146,6 +147,74 @@ class Jest(unittest.TestCase):
                 run = jest.as_run(jest.outcome({"testResults": [module]}))
                 self.assertEqual(run["failed"], {"e bad", *broken})
                 self.assertEqual(run["state"], "not_loaded" if broken else "ran")
+
+
+NODE_PROJECT = os.environ.get("VITEST_PROJECT", "")  # a folder with Vitest in its node_modules, to try the real one
+VITEST = ["node_modules/.bin/vitest", "run", "--reporter=json", "--outputFile={report}", "{path}"]
+IN_VITEST: dict[str, tuple[str, dict[str, str], bool]] = {  # the last one: whether a hook failed beside a failed test
+    "names": (
+        "ran",
+        {"top": "passed", "twice": "failed", "each 1": "passed", "each 2": "failed"}
+        | {"a same": "passed", "a b same": "failed"},
+        False,
+    ),
+    "skips": (
+        "ran",
+        {"ok": "passed", "skip": "skipped", "todo": "skipped", "whole x": "skipped", "fails": "passed"},
+        False,
+    ),
+    "only_skips": ("no_tests", {"skip": "skipped"}, False),
+    "before_all": ("not_loaded", {}, False),
+    "before_all_beside_a_failure": ("not_loaded", {"d x": "skipped", "bad": "failed"}, True),
+    "after_all_beside_a_failure": ("not_loaded", {"d x": "passed", "bad": "failed"}, True),
+    "before_each": ("ran", {"d x": "failed", "ok": "passed"}, False),
+    "import_error": ("not_loaded", {}, False),
+    "syntax_error": ("not_loaded", {}, False),
+    "error_in_describe": ("not_loaded", {}, False),
+    "no_tests": ("no_tests", {}, False),
+    "empty_describe": ("no_tests", {}, False),
+    "unhandled_error": ("not_finished", {}, False),
+    "crash": ("not_finished", {}, False),
+}
+
+
+class Vitest(unittest.TestCase):
+    TARGET = {"test_format": "vitest", "test_command": VITEST}
+
+    def same(self, run: dict, name: str) -> None:
+        state, tests, hook = IN_VITEST[name]
+        self.assertEqual((run["state"], run["tests"]), (state, tests))
+        failed = {test for test, found in tests.items() if found == "failed"} | ({jest.HOOKS} if hook else set())
+        self.assertEqual(run["failed"], failed if state == "ran" or hook else None)
+
+    def test_what_vitest_reported(self) -> None:
+        cases = recorded("vitest-5.1.2")
+        self.assertEqual(cases.keys(), IN_VITEST.keys())
+        for name, case in cases.items():
+            with self.subTest(name):
+                self.same(played(case, self.TARGET, "it.test.ts"), name)
+
+    @unittest.skipUnless(NODE_PROJECT, "VITEST_PROJECT names no folder")
+    def test_the_vitest_that_is_here_reports_the_same(self) -> None:
+        for name, case in recorded("vitest-5.1.2").items():
+            with self.subTest(name), tempfile.TemporaryDirectory(dir=NODE_PROJECT) as folder:
+                repo = Path(folder)
+                (repo / "package.json").write_text("{}")
+                (repo / "node_modules").symlink_to(Path(NODE_PROJECT).resolve() / "node_modules")
+                (repo / "it.test.ts").write_text(case["source"])
+                self.same(verify.run_module(None, "it.test.ts", repo, self.TARGET, 60, True), name)
+
+    def test_only_the_module_that_was_asked_for_counts(self) -> None:
+        def file(name: str, status: str) -> dict:
+            rows = [{"fullName": name, "ancestorTitles": [], "status": status}]
+            return {"name": f"/repo/{name}", "status": status, "message": "", "assertionResults": rows}
+
+        rows = [file("other/it.test.ts", "failed"), file("it.test.ts", "passed")]
+        report = json.dumps({"testResults": rows, "numFailedTestSuites": 1})
+        self.assertEqual(played({"exit": 1, "report": report}, self.TARGET, "it.test.ts")["state"], "not_finished")
+        run = played({"exit": 1, "report": report}, self.TARGET, "other/it.test.ts")
+        self.assertEqual((run["state"], run["failed"]), ("ran", {"other/it.test.ts"}))
+        self.assertEqual(played({"exit": 0, "report": report}, self.TARGET, "t.test.ts")["state"], "not_finished")
 
 
 class Settings(unittest.TestCase):

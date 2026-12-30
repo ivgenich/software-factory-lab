@@ -50,8 +50,8 @@ class Settings(unittest.TestCase):
             ({"test_paths": []}, "test_paths"),
             ({"test_command": ["pytest"]}, "{name}"),
             ({"test_command": ["python", "-m", "pytest", "{name}"]}, "`test_format` has to be pytest"),
-            ({"test_command": ["node_modules/.bin/vitest", "run", "{name}"]}, "vitest, which is not supported yet"),
-            ({"test_format": "vitest", "test_cwd": None}, "it has to be unittest or pytest or jest"),
+            ({"test_command": ["node_modules/.bin/vitest", "run", "{name}"]}, "`test_format` has to be vitest"),
+            ({"test_format": "mocha", "test_cwd": None}, "it has to be unittest or pytest or jest or vitest"),
             ({"suite_minutes": 16}, "suite_minutes"),
             ({"suite_minutes": True}, "suite_minutes"),
         ):
