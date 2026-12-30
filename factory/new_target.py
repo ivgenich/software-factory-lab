@@ -328,7 +328,14 @@ def node_version(repo: Repo, home: str) -> str:
 
 def node_setup(repo: Repo, home: str, look: list[str]) -> tuple[str, list[list[str]]]:
     """The package manager and what installs with it. It goes into Python's folder: `setup` may write there."""
-    named = re.match(r"(npm|pnpm|yarn)@([\w.-]+)", str(repo.package(home).get("packageManager", "")))
+    wanted = str(repo.package(home).get("packageManager") or "").strip()
+    named = re.match(r"(npm|pnpm|yarn)@([\w.-]+)", wanted)
+    if wanted and not re.match(r"(?:npm|pnpm|yarn)(?:@|$)", wanted):
+        name = re.sub(r"[^\w@/.-]", "", wanted[:1] + wanted[1:].partition("@")[0])[:60]  # anyone can write there
+        look.append(
+            f"`{at(home, 'package.json')}` names the package manager `{name or '?'}`, which the factory does not know. "
+            "`setup` may need a change."
+        )
     inside, version = "" if home == "." else f"cd {shlex.quote(home)} && ", named[2] if named else ""
     quiet = 'npm install --global --no-fund --no-audit --prefix "$at"'
     # husky writes to .git, which is closed there. The variable does nothing where nobody reads it.

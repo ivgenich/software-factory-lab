@@ -116,6 +116,24 @@ class NewTarget(unittest.TestCase):
         self.assertIn(' pnpm@10.1.0 && pnpm install --frozen-lockfile --store-dir "$at/', got["setup"][0][-1])
         self.assertFalse(gate.matches("src/e2e/b.test.ts", got["test_paths"]) and "left out" not in look)
 
+    def test_a_package_manager_it_does_not_know_is_said(self) -> None:
+        package = {"devDependencies": {"vitest": "1"}, "scripts": {"typecheck": "tsc"}}
+        files = {"package.json": package, "pnpm-lock.yaml": "", "src/a.test.ts": ""}
+        plain, look = self.found(files)
+        self.assertEqual(look, "")
+        for known in ("npm@11.0.0", "pnpm@10", "yarn@4.1.0", "pnpm", "yarn@https://example.com/yarn.js", "", None):
+            with self.subTest(known):
+                self.assertEqual(self.found(files | {"package.json": package | {"packageManager": known}})[1], "")
+        for named, name in (("nub@0.11.6", "nub"), ("@me/nub@1", "@me/nub"), ("pnpmx@1", "pnpmx"), ("n`\nub@1", "nub")):
+            with self.subTest(named):
+                got, look = self.found(files | {"package.json": package | {"packageManager": named}})
+                self.assertEqual(got, plain)
+                self.assertIn(f"names the package manager `{name}`, which the factory does not know", look)
+                self.assertIn("`setup` may need a change", look)
+        said = self.main()
+        self.assertIn("`nub`", said.partition("\nPlease look at:\n")[2])
+        self.assertTrue((self.repo.parent / "targets/my-app.json").is_file())
+
     def test_what_decides_about_a_change_is_protected(self) -> None:
         got, look = self.found({"AGENTS.md": "x", "Makefile": "", "sub/mypy.ini": "", "tests/test_a.py": ""})
         for name in ("Makefile", "sub/mypy.ini", "AGENTS.md", "package.json"):
