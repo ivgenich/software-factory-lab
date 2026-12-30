@@ -125,6 +125,7 @@ The files `*_experiment.py`, `experiment.py` and `planner.py` in `factory/` are 
 As of 30 December 2026. This repository's tests cover these parts, but no whole run on GitHub has used them:
 
 - the repair round, the lessons and the run of the reviewer's tests, which start when the reviewer blocks a change;
+- the outcomes UNABLE_TO_FIX, NOTHING_TO_FIX and NOT_FINISHED;
 - an approval without the code or with a wrong one;
 - "Re-run failed jobs" together with the check that every verdict is about the same patch.
 
@@ -134,7 +135,7 @@ What has run:
   [the draft pull request](https://github.com/ivgenich/coach-mcp-for-garmin/pull/59), with the approval code, the reviewer beside `verify`
   and the record. It ended in NEEDS_REVIEW. The code was entered for the owner by a program, after the owner had said yes to this run.
 - [A paid run without a fork](https://github.com/ivgenich/software-factory-lab/actions/runs/52742134989), up to the preview, with this
-  repository as its own target. It ended in CHECKS_PASSED. It was started from a temporary branch, not from the form.
+  repository as its own target. It cost $0.73 and ended in CHECKS_PASSED. It was started from a temporary branch, not from the form.
 
 pytest and Vitest were tested with recorded reports and tried in the jail. No real target uses them.
 
