@@ -21,7 +21,7 @@ What your repository has to be today:
 - **Public**, when it runs here: the first job reads it without a key of yours, and the logs of a run, with the whole change in
   them, are as public as this repository. [A private one](#a-private-target) runs the same jobs in its own Actions.
 - **Python 3.12 or later, with tests that print what `unittest` prints**, or [Node.js with Jest](#another-kind-of-target). The proof
-  reads that output. pytest's is not understood.
+  reads that output. pytest and Vitest are not supported yet, and a `test_command` that runs one is refused.
 - With a file of rules for agents (`AGENTS.md` or another name). It can be short.
 
 The settings that come with this repository are for one target, `coach-mcp-for-garmin`. To use yours:
@@ -34,7 +34,7 @@ The settings that come with this repository are for one target, `coach-mcp-for-g
 3. **Put NAME in the workflows**: `options` in `factory.yml`, `try-notes.yml` and `check-target.yml`, the default in `check-target.yml`
    and `--target` in `watch.yml`.
 4. **Start `Check target`** from the Actions tab. It costs nothing: it installs your repository, runs one test module and all checks
-   on your own code, and names what does not work.
+   on your own code, and names what does not work. "Ready for a dry run" is about step 6, not about opening pull requests.
 5. **Add the secret `ANTHROPIC_API_KEY`** (Settings, Secrets and variables, Actions), and set a spend limit on that key in the
    Claude Console.
 6. **Start `Factory`** with an issue number of your repository and `dry_run` on, which is the default. It spends at most `budget_usd`
@@ -61,6 +61,7 @@ The settings that come with this repository are for one target, `coach-mcp-for-g
 | Job | What it does | Secret | Can write to the target |
 | --- | --- | --- | --- |
 | intake | Reads the issue, the owner's comments and what an earlier run asked, picks the branch to start from: the newest one that fits `base_branch_pattern` and has no tag yet | none | no |
+| check | Free: runs the target's setup, one of its test modules and all of its checks on its own code. If one fails, every change would fail too, so no agent starts and the page of the run says why | none | no |
 | classify | One question to a small model without tools: what kind of issue is this? A duplicate of an open issue ends the run with one comment, a reply that only says thanks ends it without one | Claude API key | no |
 | triage | An agent without an edit tool looks whether there is something to do and whether it is clear. If not, the run ends with one comment | Claude API key | no |
 | build | One agent writes a proof test and the fix; its changes become a patch | Claude API key | no |
@@ -96,6 +97,7 @@ The run's page says what happened. Nothing below writes to the target by itself.
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | "Not started: ..." | `intake` refused: the issue is closed, no branch fits, or `factory/issue-N` is already there. Nothing was spent | Do what it says. To run an issue again, delete that branch first |
+| "Not started" and "The target is not ready: ..." | `check` found that the settings, the setup, the tests or the checks do not work on the target's own code. No agent ran and nothing was spent | Repair what it names, on the base branch or in the settings |
 | "The agent used up its share of the budget" | It stopped in the middle | Start again with a higher `budget_usd` |
 | "The agent hit an error" | A wrong or empty API key, a service that was down, a model that is gone | The line "The agent failed" in that job's log says which |
 | "its checks did not run to their end" | The machine or an install failed, not the change | Reject the approval and start a new run |
@@ -215,7 +217,7 @@ open issue that has the label `factory`, and for each one where the owner answer
 - The label `no-factory` keeps an issue out of all this.
 - GitHub starts scheduled workflows when it has room, sometimes hours late, and turns them off after 60 days without activity in a
   public repository. Then a label does nothing: turn `Watch` on again in the Actions tab, or start `Factory` by hand.
-- A run that `intake` could not start has still used up the label. Set it again.
+- A run that `intake` or `check` stopped has still used up the label. Set it again.
 - Known gap: a text changed between this check and `intake`, usually seconds, is not noticed. The run's page shows the text the agents
   got, and approval of the result is the last guard.
 

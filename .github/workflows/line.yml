@@ -86,9 +86,21 @@ jobs:
           name: intake
           path: run
 
+  # Free: do the target's setup, tests and checks work on its own code? If not, no agent starts: every change would fail.
+  # A job below that may run after another one failed names this one in its `if`: with !cancelled(), `needs` stops nothing.
+  check:
+    needs: intake
+    uses: ./.github/workflows/check-target.yml
+    permissions:
+      contents: read
+    with:
+      target: ${{ inputs.target }}
+      own_settings: ${{ inputs.own_settings }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+
   # One short question to a small model. Only a duplicate, or a reply that says no more than thanks, ends the run here.
   classify:
-    needs: intake
+    needs: [intake, check]
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -105,9 +117,9 @@ jobs:
 
   # A short look before the dear one: is there something to do here, and is it clear what? It cannot change a file.
   triage:
-    needs: [intake, classify]
+    needs: [intake, check, classify]
     # A classifier that broke down is no reason to stop.
-    if: ${{ !cancelled() && needs.intake.result == 'success' && needs.classify.outputs.next != 'stop' }}
+    if: ${{ !cancelled() && needs.intake.result == 'success' && needs.check.result == 'success' && needs.classify.outputs.next != 'stop' }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -123,9 +135,9 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
   build:
-    needs: [intake, triage]
+    needs: [intake, check, triage]
     # No answer from triage is no reason to stop: the coder can still say no by itself.
-    if: ${{ !cancelled() && needs.triage.result != 'skipped' && (needs.triage.outputs.decision == 'go' || needs.triage.outputs.decision == '') }}
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.triage.result != 'skipped' && (needs.triage.outputs.decision == 'go' || needs.triage.outputs.decision == '') }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -159,8 +171,8 @@ jobs:
   # A second agent tries to break a change that passed. What it finds goes back to the coder once, and the pull request
   # then says NEEDS_REVIEW. Without a usable answer this job is red and nothing is published.
   review:
-    needs: [intake, verify]
-    if: ${{ !cancelled() && needs.verify.outputs.ok == 'true' }}
+    needs: [intake, check, verify]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.verify.outputs.ok == 'true' }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -191,8 +203,8 @@ jobs:
       python: ${{ needs.intake.outputs.python }}
 
   repair:
-    needs: [intake, review, prove]
-    if: ${{ !cancelled() && needs.review.outputs.verdict == 'reject' }}
+    needs: [intake, check, review, prove]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.review.outputs.verdict == 'reject' }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -238,9 +250,9 @@ jobs:
 
   # What users will notice, in plain words, for the change that will be published: the repair when it passed.
   release-note:
-    needs: [intake, verify, review, repair, verify-repair]
+    needs: [intake, check, verify, review, repair, verify-repair]
     # No verdict is a review that failed: there is nothing to publish.
-    if: ${{ !cancelled() && needs.verify.outputs.ok == 'true' && needs.review.outputs.verdict != '' }}
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.verify.outputs.ok == 'true' && needs.review.outputs.verdict != '' }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -257,8 +269,8 @@ jobs:
 
   # The checks passed and the reviewer still found something: what would have caught it earlier?
   lessons:
-    needs: [intake, verify, review, repair, verify-repair]
-    if: ${{ !cancelled() && needs.review.outputs.verdict == 'reject' }}
+    needs: [intake, check, verify, review, repair, verify-repair]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.review.outputs.verdict == 'reject' }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -275,8 +287,9 @@ jobs:
 
   # Shows the owner the whole change before the publish job asks for approval. No secret and no write access.
   preview:
-    needs: [intake, classify, triage, build, verify, review, prove, repair, verify-repair, prove-repair, release-note, lessons]
-    # Also after a failed build or check: every started run ends with one comment.
+    needs: [intake, check, classify, triage, build, verify, review, prove, repair, verify-repair, prove-repair, release-note, lessons]
+    # Also after a failed build or verify: every started run ends with one comment. After a failed `check` it only says why:
+    # without a digest nothing is published.
     if: ${{ !cancelled() && needs.intake.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -358,8 +371,15 @@ jobs:
         with:
           name: repair-proof
           path: run/repair
+      - name: Why no agent started
+        if: ${{ needs.check.result != 'success' }}
+        env:
+          WHY: ${{ needs.check.outputs.why || 'The check of the target did not run to its end.' }}
+        run: |
+          printf '# Not started\n\n%s\n\nNo agent ran and nothing was spent. The log of the job `check` says more.\n' "$WHY" >>"$GITHUB_STEP_SUMMARY"
       - id: preview
         name: What would be published
+        if: ${{ needs.check.result == 'success' }}
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           # Only a real run of factory.yml has a publish job that reads the code. A private target ends here.

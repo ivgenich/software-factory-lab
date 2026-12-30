@@ -122,7 +122,7 @@ class Review(base.Repo):
         line = (ROOT / ".github/workflows/line.yml").read_text("utf-8")
         jobs = dict(re.findall(r"^  ([a-z-]+):\n((?:(?:    .*)?\n)+)", line, re.MULTILINE))
         for job in ("prove", "repair", "lessons"):
-            self.assertIn("if: ${{ !cancelled() && needs.review.outputs.verdict == 'reject' }}", jobs[job])
+            self.assertIn("needs.review.outputs.verdict == 'reject' }}", jobs[job])
         self.assertIn("needs.review.outputs.verdict != ''", jobs["release-note"])
         self.assertIn("if: ${{ !cancelled() && needs.intake.result == 'success' }}", jobs["preview"])
 

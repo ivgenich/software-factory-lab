@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
@@ -18,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from test_factory import NEW, TEST, Repo, sh  # noqa: E402
 
-from factory import check_target, collect, common, verify  # noqa: E402
+from factory import check_target, collect, common, gate, setup_target, verify  # noqa: E402
 
 FLOWS = common.ROOT / ".github/workflows"
 TARGETS = sorted(p.stem for p in (common.ROOT / "targets").glob("*.json"))
@@ -48,9 +49,23 @@ class Settings(unittest.TestCase):
             ({"checks": ["ruff check"]}, "list of words"),
             ({"test_paths": []}, "test_paths"),
             ({"test_command": ["pytest"]}, "{name}"),
+            ({"test_command": ["python", "-m", "pytest", "{name}"]}, "pytest, which is not supported yet"),
+            ({"test_command": ["node_modules/.bin/vitest", "run", "{name}"]}, "vitest, which is not supported yet"),
+            ({"test_format": "vitest", "test_cwd": None}, "it has to be unittest or jest"),
         ):
             with self.subTest(word):
                 self.assertIn(word, " ".join(common.wrong_settings(good | change)))
+
+    def test_the_template_protects_what_decides_how_tests_run(self) -> None:
+        template = json.loads((common.ROOT / "docs/target-template.json").read_text())["forbidden_paths"]
+        for name in (
+            "package.json package-lock.json pnpm-lock.yaml yarn.lock jest.config.ts vitest.config.mts "
+            "tsconfig.build.json conftest.py pytest.ini tox.ini setup.cfg .npmrc"
+        ).split():
+            for path in (name, f"services/one/{name}"):
+                with self.subTest(path):
+                    self.assertTrue(gate.matches(path, template))
+        self.assertFalse(gate.matches("src/package.py", template))
 
     def test_the_workflows_offer_every_target(self) -> None:
         for name in ("factory.yml", "try-notes.yml", "check-target.yml"):
@@ -114,6 +129,135 @@ class CheckTarget(Repo):
         self.assertIn("none of the first", self.found(test_command=["false", "{name}"]))
         self.assertIn("false fails", self.found(checks=[["false"]]))
         self.assertIn("no folder", self.found(test_cwd="nowhere"))
+
+    def ready(self) -> None:
+        for name, text in {"AGENTS.md": "x", "ext/calc.py": NEW, "ext/tests/test_calc.py": TEST}.items():
+            (self.repo / name).write_text(text)
+        sh(self.repo, "add", ".")
+
+    def test_a_missing_command_or_file_is_named_and_nothing_runs(self) -> None:
+        self.ready()
+        with mock.patch.object(verify, "run", side_effect=AssertionError("something ran")):
+            for key, value in (("checks", [["no-such"]]), ("test_build", [["no-such"]]), ("test_command", ["no-such"])):
+                with self.subTest(key):
+                    self.assertIn(f"`{key}`: no-such is not installed", self.found(**{key: value}))
+            with mock.patch.object(check_target.shutil, "which", return_value="/x"):
+                said = self.found(checks=[["npx", "tsc", "-p", "tsconfig.ci.json"]])
+                self.assertIn("needs tsconfig.ci.json, which is not there", said)
+            jest = {"test_format": "jest", "test_paths": ["ext/tests/test_*.py"]}
+            self.assertIn("no package.json above ext/tests/test_calc.py", self.found(**jest))
+
+    def test_output_nobody_can_read_is_not_ready(self) -> None:
+        self.ready()
+        self.assertIn("does not print what unittest prints", self.found(test_command=["true", "{name}"]))
+
+    def main(self, module: object, *argv: str, **more: object) -> tuple[str, str]:
+        """What the script printed, and the reason a later job gets."""
+        out, given = io.StringIO(), self.tmp / "given"
+        given.write_text("")
+        env = {"FACTORY_JAIL": "0", "GITHUB_ACTIONS": "true", "GITHUB_OUTPUT": str(given)}
+        with (
+            mock.patch.object(sys, "argv", ["x", *argv, "--target", "x", "--repo", str(self.repo)]),
+            mock.patch.object(module, "load_target", return_value=self.target | more),
+            mock.patch.dict("os.environ", env),
+            contextlib.redirect_stdout(out),
+            contextlib.suppress(SystemExit),
+        ):
+            module.main()
+        return out.getvalue(), given.read_text()
+
+    def test_what_the_page_says(self) -> None:
+        self.ready()
+        (self.repo / "conftest.py").write_text("")
+        sh(self.repo, "add", ".")
+        said, given = self.main(check_target, "run")
+        self.assertIn("::notice::The target is ready for a dry run, which ends at the preview.", said)
+        self.assertRegex(said, "::warning::.*: conftest.py. Add them to `forbidden_paths`")
+        self.assertEqual(given, "")
+        for more in ({"forbidden_paths": ["AGENTS.md", "conftest.py"]}, {"allowed_exceptions": ["conftest.py"]}):
+            self.assertNotIn("::warning::", self.main(check_target, "run", **more)[0])
+        said, given = self.main(check_target, "run", checks=[["false"]])
+        self.assertNotIn("::notice::", said)
+        self.assertRegex(given, r"^why=The target is not ready, not even for a dry run: `checks`: false fails .*\n$")
+
+    def test_a_run_that_has_begun_checks_its_own_commit(self) -> None:
+        with mock.patch.object(check_target, "GitHub", side_effect=AssertionError("asked GitHub")):
+            self.assertIn("base=abc\n", self.main(check_target, "base", "--sha", "abc")[1])
+
+    def test_a_setup_that_fails_says_which_command(self) -> None:
+        for command, word in (
+            (["false"], "`false` failed: it ended with 1"),
+            (["no-such"], "no-such is not installed"),
+            (["npm", "ci"], "there is no package-lock.json"),
+        ):
+            with self.subTest(word):
+                self.assertIn(word, self.main(setup_target, setup=[["true"], command])[1])
+        self.assertEqual(self.main(setup_target, setup=[["true"]])[1], "")
+
+    def test_only_a_file_that_is_surely_missing_is_named(self) -> None:
+        (self.repo / "npm-shrinkwrap.json").write_text("{}")
+        for command in (
+            ["npm", "ci"],
+            ["pnpm", "-C", "x", "install", "--frozen-lockfile"],
+            ["tsc", "a.ts"],
+            ["npm", "i"],
+        ):
+            with self.subTest(command):
+                self.assertEqual(setup_target.lost_file(command, self.repo), "")
+
+
+class Line(unittest.TestCase):
+    """line.yml: a target that is not ready costs nothing."""
+
+    def setUp(self) -> None:
+        text = (FLOWS / "line.yml").read_text()
+        self.jobs = dict(
+            re.findall(r"^  ([a-z-]+):\n((?:(?:    .*)?\n)+)", text.partition("\njobs:\n")[2], re.MULTILINE)
+        )
+
+    def needs(self, job: str) -> list[str]:
+        return re.findall(r"[\w-]+", re.findall(r"^    needs: (.+)$", self.jobs[job], re.MULTILINE)[0])
+
+    def test_every_job_with_a_secret_needs_the_check(self) -> None:
+        paid = [name for name, text in self.jobs.items() if "secrets" in text or "agent.yml" in text]
+        self.assertEqual(paid, ["classify", "triage", "build", "review", "repair", "release-note", "lessons"])
+        for name in paid:
+            with self.subTest(name):
+                self.assertIn("check", self.needs(name))
+                condition = re.findall(r"^    if: (.+)$", self.jobs[name], re.MULTILINE)
+                # Without an `if`, a job runs only when all it needs passed. !cancelled() takes that away.
+                self.assertTrue(not condition or "&& needs.check.result == 'success' &&" in condition[0], condition)
+                self.assertNotIn("||", condition[0].partition("needs.check.result")[0] if condition else "")
+
+    def test_the_check_is_free_and_looks_at_the_commit_of_the_run(self) -> None:
+        check = self.jobs["check"]
+        self.assertEqual(self.needs("check"), ["intake"])
+        self.assertIn("uses: ./.github/workflows/check-target.yml", check)
+        self.assertIn("permissions:\n      contents: read\n    with:", check)
+        self.assertIn(
+            "own_settings: ${{ inputs.own_settings }}\n      sha: ${{ needs.intake.outputs.base_sha }}", check
+        )
+        flow = (FLOWS / "check-target.yml").read_text()
+        self.assertNotIn("secrets", check + flow)
+        self.assertIn(
+            "SHA: ${{ inputs.sha }}\n        run: PYTHONPATH=factory python3 -m factory.check_target base", flow
+        )
+        self.assertIn('--sha "$SHA"', flow)
+
+    def test_the_preview_says_why_and_offers_nothing_to_publish(self) -> None:
+        preview = self.jobs["preview"]
+        self.assertIn("check", self.needs("preview"))
+        steps = preview.split("\n      - ")
+        why = next(step for step in steps if step.startswith("name: Why no agent started"))
+        self.assertIn("if: ${{ needs.check.result != 'success' }}", why)
+        script = why.partition("run: |\n")[2]
+        with tempfile.NamedTemporaryFile("r") as page:
+            env = {"WHY": "50% `x` $(id)", "GITHUB_STEP_SUMMARY": page.name}
+            subprocess.run(["bash", "-e", "-c", script], env=env, check=True)
+            self.assertIn("\n\n50% `x` $(id)\n\nNo agent ran", page.read())
+        publish = next(step for step in steps if step.startswith("id: preview"))
+        self.assertIn("if: ${{ needs.check.result == 'success' }}", publish)
+        self.assertIn("needs.line.outputs.digest != ''", (FLOWS / "factory.yml").read_text())
 
 
 class Collect(Repo):
