@@ -14,6 +14,7 @@ One run of a module is a dict:
 Kinds of evidence, the strongest first:
 
 - "failed_before": at least one test ran and failed on the old code, and the same test passed twice on the new code.
+  That includes a test that fails there only because it uses something the change adds, say `calc.new()`.
 - "not_loaded_before": no such test, but a module that could not be loaded on the old code has tests that pass now. A
   test that imports a function the change adds can do nothing else, so this is accepted. It is weaker: it shows that
   something new is there, not that a behaviour was wrong before.

@@ -89,7 +89,8 @@ def evidence(verify: dict[str, Any]) -> list[str]:
         tests = [test for p in proof for test in p["proven_by"]]
         rows.append(
             f"Failed on the old code and pass now: {names(tests)}. This shows that these tests notice the change, not "
-            "that the whole issue is solved."
+            "that the whole issue is solved. A test that uses something this change adds fails on the old code for "
+            "that reason alone."
         )
     elif kind in WEAKER:
         rows.append(f"**WEAKER EVIDENCE: no test ran and failed on the old code.** {WEAKER[kind]}")

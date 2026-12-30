@@ -246,8 +246,11 @@ class GitHub:
 
 
 def write_json(path: Path, value: Any) -> None:
+    """The whole file or none of it: a value that cannot be written leaves the earlier file as it was."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", "utf-8")
+    draft = path.with_name(f"{path.name}.part")
+    draft.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", "utf-8", "backslashreplace")
+    draft.replace(path)
 
 
 def sha256(path: Path) -> str | None:

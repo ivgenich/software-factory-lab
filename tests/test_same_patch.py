@@ -16,7 +16,7 @@ import test_factory  # noqa: E402
 from test_factory import NEW, TEST, Repo  # noqa: E402
 from test_outcome import APPROVED, DONE, PASSED  # noqa: E402
 
-from factory import collect, common, notes, publish, review, verify  # noqa: E402
+from factory import collect, common, notes, publish, review, setup_target, verify  # noqa: E402
 
 OTHER = {"patch_sha256": "0" * 64}
 
@@ -104,6 +104,29 @@ class Written(Repo):
         args = ("--repo", self.repo, "--git-dir", self.repo / ".git", "--answer", answer, "--out", self.tmp / "o")
         self.main(collect, *args, "--of", patch)
         self.assertEqual(publish.read(self.tmp / "o/cost.json")["repairs"], seen)
+
+
+class Small(Repo):
+    def test_a_file_is_written_whole_or_not_at_all(self) -> None:
+        file = self.tmp / "x.json"
+        common.write_json(file, {"a": 1})
+        common.write_json(file, {"a": "\ud800"})  # half a character, which a test can print
+        self.assertIn("ud800", file.read_text("utf-8"))
+        with self.assertRaises(TypeError):
+            common.write_json(file, {"a": object()})
+        self.assertIn("a", json.loads(file.read_text("utf-8")))
+
+    def test_a_command_that_prints_without_end_is_stopped(self) -> None:
+        with mock.patch.object(verify, "MAX_OUTPUT", 1000):
+            passed, said = verify.run(["yes"], self.repo, 30)
+            self.assertEqual((passed, said), (False, "stopped after it printed 1000 bytes"))
+            self.assertEqual(verify.run(["echo", "a"], self.repo, 30), (True, "a\n"))
+        self.assertIn("stopped after 1 seconds", verify.run(["sleep", "9"], self.repo, 1)[1])
+
+    def test_a_script_that_is_called_ci_needs_no_lockfile(self) -> None:
+        for command in ("npm run ci", "npm --prefix=web ci", "npm ci --workspace=web"):
+            self.assertEqual(setup_target.lost_file(command.split(), self.repo), "", command)
+        self.assertEqual(setup_target.lost_file(["npm", "ci"], self.repo), "package-lock.json")
 
 
 if __name__ == "__main__":

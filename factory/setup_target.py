@@ -18,7 +18,7 @@ from pathlib import Path
 from factory.common import git, load_target, show, stop
 
 STEP_FILES = {"GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STATE", "GITHUB_STEP_SUMMARY"}
-ELSEWHERE = set("--prefix -C --dir --cwd --filter -F -r -w --workspace --workspaces workspace".split())
+ELSEWHERE = set("--prefix -C --dir --cwd --filter -F -r -w --workspace --workspaces workspace --recursive".split())
 NEEDS = (  # words of a command, and the files one of which it cannot work without
     ({"npm", "ci"}, ("package-lock.json", "npm-shrinkwrap.json")),
     ({"pnpm", "--frozen-lockfile"}, ("pnpm-lock.yaml",)),
@@ -48,8 +48,8 @@ def lost_file(command: list[str], repo: Path) -> str:
 
     Only what its words make certain: a command that goes to another folder is not judged.
     """
-    words = set(command)
-    if words & ELSEWHERE:
+    words = {word.partition("=")[0] for word in command}
+    if words & ELSEWHERE or ("run" in words and "ci" in words):  # `npm run ci` is a script
         return ""
     needs = [files for needed, files in NEEDS if needed <= words]
     if "tsc" in words:
