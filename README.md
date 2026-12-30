@@ -75,7 +75,8 @@ The settings that come with this repository are for one target, `coach-mcp-for-g
 
 The reviewer cannot stop a change: when the repair does not pass, the first change goes into the pull request with the open
 problems listed. [Experiment 2](experiments/002/README.md) says why. In [experiment 8](experiments/008/README.md) the repair made 9 of 10 wrong changes
-right and broke none of the six right ones it got.
+right and broke none of the six right ones it got. Do not read an approval as proof: it caught 10 of 10 mistakes that we had planted, but in
+[experiment 9](experiments/009/README.md) only 3 of 13 real bugs in old changes.
 
 The kind also gives the issue its label (`bug`, `enhancement`, `question` or `duplicate`), after the same approval.
 

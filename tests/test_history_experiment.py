@@ -38,6 +38,10 @@ class Plan(unittest.TestCase):
                 self.assertNotIn(later["problem"], task)
             self.assertNotIn("Claude-Session", task)
 
+    def test_a_round_can_name_its_cases(self) -> None:
+        self.assertEqual(len(history_experiment.matrix(PLAN)), 13)
+        self.assertEqual([row["case"] for row in history_experiment.matrix(PLAN, "rest")], [1, 2])
+
     def test_every_review_fits_under_the_stop(self) -> None:
         self.assertTrue(experiment.has_room(PLAN, "first", [f"cost-{n}-1.0000" for n in range(1, 13)]))
         self.assertFalse(experiment.has_room(PLAN, "first", [f"cost-{n}-1.0000" for n in range(1, 14)]))

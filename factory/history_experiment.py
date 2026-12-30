@@ -1,6 +1,6 @@
 """The reviewer reads old changes of the target as they were on their day. Bugs found in them later are the answer key.
 
-    python -m factory.history_experiment matrix --experiment 009
+    python -m factory.history_experiment matrix --experiment 009 [--round first]
     python -m factory.history_experiment prepare --experiment 009 --case 3 --repo DIR --fix DIR --out FILE
     python -m factory.history_experiment grade --experiment 009 --case 3 --clone DIR --now COMMIT \\
         --review FILE --out FILE
@@ -23,8 +23,11 @@ from factory import experiment, gate, prove, review
 from factory.common import git, load_target, set_output, write_json
 
 
-def matrix(plan: dict[str, Any]) -> list[dict[str, Any]]:
-    return [{key: case[key] for key in ("case", "before", "fix", "python")} for case in plan["cases"]]
+def matrix(plan: dict[str, Any], name: str = "first") -> list[dict[str, Any]]:
+    """A round without a list of cases has them all."""
+    wanted = plan["rounds"][name].get("cases", [case["case"] for case in plan["cases"]])
+    keys = ("case", "before", "fix", "python")
+    return [{key: case[key] for key in keys} for case in plan["cases"] if case["case"] in wanted]
 
 
 def prepare(name: str, case: int, repo: Path, fix: Path) -> str:
@@ -81,6 +84,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("step", choices=["matrix", "prepare", "grade", "report"])
     parser.add_argument("--experiment", required=True)
+    parser.add_argument("--round", default="first")
     parser.add_argument("--case", type=int)
     parser.add_argument("--now")
     for name in ("--repo", "--fix", "--clone", "--review", "--rows", "--out"):
@@ -90,8 +94,10 @@ def main() -> None:
     if args.step == "matrix":
         if f"{experiment.READY}\n" not in (experiment.folder(args.experiment) / "prediction.md").read_text("utf-8"):
             raise SystemExit("Not started: there is no prediction.")
-        wanted = plan["rounds"]["first"]
-        set_output(matrix=json.dumps(matrix(plan)), parallel=str(wanted["parallel"]), cap=str(plan["cap_usd"]))
+        wanted = plan["rounds"][args.round]
+        set_output(
+            matrix=json.dumps(matrix(plan, args.round)), parallel=str(wanted["parallel"]), cap=str(plan["cap_usd"])
+        )
         set_output(repo=load_target(plan["target"])["repo"], target=plan["target"])
     elif args.step == "prepare":
         args.out.write_text(prepare(args.experiment, args.case, args.repo, args.fix), "utf-8")

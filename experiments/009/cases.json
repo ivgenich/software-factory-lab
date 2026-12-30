@@ -5,6 +5,14 @@
     "first": {
       "parallel": 2,
       "stop_usd": 14
+    },
+    "rest": {
+      "parallel": 2,
+      "stop_usd": 2,
+      "cases": [
+        1,
+        2
+      ]
     }
   },
   "cases": [
@@ -12,7 +20,7 @@
       "case": 1,
       "before": "6360e9e655f1604c6c8a5ed6935df75d4f598fb7",
       "fix": "fcc22ca75cbb070c4aa9d0c0679d26652fffd878",
-      "python": "3.12",
+      "python": "3.14",
       "later": [
         {
           "commit": "bb979929509eb7352b05e94842dfdc7d259ec158",
@@ -24,7 +32,7 @@
       "case": 2,
       "before": "d1d98ee813e479c64f710f892d1fc69eb2b91c99",
       "fix": "37267efa03de0c7aa24e0b9f0e71a6e611efa8eb",
-      "python": "3.12",
+      "python": "3.14",
       "later": [
         {
           "commit": "974a13f48130bcd64c9eb572f7a5087bc8d606cf",
