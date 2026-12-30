@@ -1,0 +1,125 @@
+# Would the reviewer have seen, on the day, the bugs that were found later? No key to any target repository, and nothing
+# is published. A review of old code can name a problem that is still there, and logs and files of a public repository are
+# public: so a review leaves its job only encrypted, for the key that fits experiments/009/results.pem.
+name: History experiment
+run-name: "History experiment ${{ inputs.experiment }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      experiment:
+        description: Folder in experiments/
+        type: choice
+        options: ["009"]
+
+permissions: {}
+
+concurrency:
+  group: experiment
+  cancel-in-progress: false
+
+env:
+  EXPERIMENT: ${{ inputs.experiment }}
+  PYTHONDONTWRITEBYTECODE: "1"
+  CLAUDE_CODE_VERSION: "2.1.352"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      parallel: ${{ steps.plan.outputs.parallel }}
+      repo: ${{ steps.plan.outputs.repo }}
+      target: ${{ steps.plan.outputs.target }}
+      cap: ${{ steps.plan.outputs.cap }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: python3 -m factory.history_experiment matrix --experiment "$EXPERIMENT"
+
+  reviewer:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.parallel) }}
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: review ${{ matrix.run.case }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    env:
+      TARGET: ${{ needs.plan.outputs.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: factory
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.plan.outputs.repo }}
+          ref: ${{ matrix.run.before }}
+          path: target
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.plan.outputs.repo }}
+          ref: ${{ matrix.run.fix }}
+          path: fix
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.run.python }}
+      - name: What the target's checks need
+        run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
+      - name: Claude Code, and the sandbox its commands run in
+        run: |
+          npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Is there budget left?
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: PYTHONPATH=factory python3 -m factory.experiment room --experiment "$EXPERIMENT" --round first
+      # Afterwards nothing on this machine says that the change is an old one, or what was wrong with it.
+      - name: The change, staged
+        env:
+          CASE: ${{ matrix.run.case }}
+        run: |
+          PYTHONPATH=factory python3 -m factory.history_experiment prepare --experiment "$EXPERIMENT" --case "$CASE" \
+            --repo target --fix fix --out task.md
+          cp "factory/experiments/$EXPERIMENT/results.pem" results.pem
+          rm -rf fix factory/experiments factory/.git
+      - name: The reviewer
+        id: agent
+        timeout-minutes: 25
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PROMPT: reviewer
+          BUDGET_USD: ${{ needs.plan.outputs.cap }}
+        run: factory/agent/run.sh "$TARGET" target task.md answer.json
+      - name: Its verdict
+        id: read
+        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        run: |
+          PYTHONPATH=factory python3 -m factory.review read --answer answer.json --out review/review.json
+          echo "cost=$(python3 -c 'import json; c = json.load(open("review/review.json"))["cost_usd"]; print("unknown" if c is None else f"{c:.4f}")')" >>"$GITHUB_OUTPUT"
+          openssl cms -encrypt -binary -aes256 -outform PEM -in review/review.json -out review.cms results.pem
+          echo "verdict: $(jq -r .verdict review/review.json)" && cat review.cms
+      # The name carries the cost: the next reviews read it to know what is left.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        with:
+          name: cost-${{ matrix.run.case }}-${{ steps.read.outputs.cost || 'unknown' }}
+          path: task.md
