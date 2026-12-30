@@ -20,6 +20,18 @@ were changes that experiments 2 and 9 had not reviewed, with at most 750 lines a
 the old change without needing something that the repair added. Two were left out: one whose message says that the later "bug" is
 intended, and one whose bug shows only with packages that the reviewer's machine does not have. The list was final before any review.
 
+## Tried for free: the list of breaks
+
+`factory/gaps.py` ran on 22 old changes of the target, without any AI: the 13 of experiment 9, the 6 of this one, and 3 that were
+candidates for it. On Claude's machine, half of them took less than a minute and the longest 155 seconds.
+
+- 13 of the 22 got a list, with 31 breaks in all. The others have tests that notice every break in the time there is, or none that could
+  be tried.
+- In at most 2 of the 22 a break sits on a line that the later repair changed, and in neither does the break itself show the bug.
+
+So the list says where tests are weak. It is not expected to find many bugs, as experiment 7 already said. Most of any gain should come
+from the new definition of what blocks.
+
 ## Limits, known before the run
 
 - Six changes of one repository, one review by each version. That can show a large difference and nothing smaller.
