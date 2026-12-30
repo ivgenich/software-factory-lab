@@ -61,7 +61,10 @@ class Repo(unittest.TestCase):
     def save(self) -> Path:
         sh(self.repo, "add", "-A")
         out = self.tmp / "change.patch"
-        out.write_text(sh(self.repo, "diff", "--cached", "--binary", "--no-renames", "HEAD"))
+        with out.open("wb") as file:  # as bytes: reading it as text would change a carriage return
+            subprocess.run(
+                ["git", "diff", "--cached", "--binary", "--no-renames", "HEAD"], cwd=self.repo, check=True, stdout=file
+            )
         sh(self.repo, "reset", "-q", "--hard")
         return out
 
@@ -106,11 +109,70 @@ class Gate(Repo):
         many = "\n".join("#" * 1900 for _ in range(150)) + "\n"
         self.assertIn("bytes", self.problems({"ext/tests/test_calc.py": many}))
 
+    def test_hidden_characters(self) -> None:
+        for name, text, points in (
+            ("right to left", "a\u202eb", "U+202E"),
+            ("isolate", "a\u2066b", "U+2066"),
+            ("direction mark", "\u05e9\u200f!", "U+200F"),
+            ("zero width", "a\u200bb", "U+200B"),
+            ("joiner in a word", "ad\u200dmin", "U+200D"),
+            ("a row of joiners", "\U0001f468\u200d\u200d\U0001f469", "U+200D"),
+            ("emoji style in a word", "ad\ufe0fmin", "U+FE0F"),
+            ("style marks as a message", "\u2764\ufe01\ufe02", "U+FE01"),
+            ("tag", "a\U000e0041", "U+E0041"),
+            ("blank letter", "\u3164 = 1", "U+3164"),
+            ("escape", "a\x1b[2K", "U+001B"),
+            ("control of 8 bits", "a\x9b2K", "U+009B"),
+            ("line separator", "a\u2028b", "U+2028"),
+            ("carriage return", "bad()\rgood()", "U+000D"),
+        ):
+            with self.subTest(name):
+                found = self.problems({"ext/tests/test_calc.py": f"{TEST}# {text}\n"})
+                self.assertIn(f"`ext/tests/test_calc.py` gets hidden characters: line 9 {points}", found)
+        late = self.problems({"ext/tests/test_calc.py": TEST + "#" * 1000 + ("\n#" + "x" * 1000) * 9 + "\0\n"})
+        self.assertIn("line 18 U+0000", late)  # git calls a file binary only when the NUL is near its start
+
+    def test_text_that_only_looks_odd(self) -> None:
+        for text in (
+            "\t\u05e9\u05dc\u05d5\u05dd, world! 5 km",
+            "\u05e9\u05b8\u05c1\u05dc\u05d5\u05b9\u05dd \u0645\u064e\u0631\u062d\u0628\u0627",
+            "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
+            "\U0001f468\U0001f3fd\u200d\U0001f4bb \u2764\ufe0f\u200d\U0001f525 1\ufe0f\u20e3 \u2122\ufe0f",
+            "caf\u00e9 e\u0301 \u4e2d\u6587 \u00a0 \u2003",
+        ):
+            with self.subTest(ascii(text)):
+                self.assertEqual(self.problems({"ext/tests/test_calc.py": f"{TEST}# {text}\n"}), "")
+
+    def test_only_new_lines_and_new_names_count(self) -> None:
+        def write(name: str, data: bytes) -> None:
+            (self.repo / name).write_bytes(data)
+
+        write("ext/tests/test_old.py", b"import unittest\n# a\xe2\x80\xaeb\nx = 1\n")
+        write("ext/dos.txt", b"\xef\xbb\xbfone\r\ntwo\r\n")
+        write("ext/unix.txt", b"one\ntwo\n")
+        write("ext/old\u200b.txt", b"one\n")
+        sh(self.repo, "add", "-A")
+        sh(self.repo, "commit", "-qm", "odd files")
+        write("ext/tests/test_old.py", b"import unittest\n# a\xe2\x80\xaeb\nx = 2\n")
+        write("ext/dos.txt", b"\xef\xbb\xbfONE\r\ntwo\r\nthree\r\n")
+        write("ext/old\u200b.txt", b"two\n")
+        write("ext/new.txt", b"one\r\n")
+        self.assertEqual(gate.check(self.save(), self.repo, self.target), [])
+        sh(self.repo, "reset", "-q", "--hard")
+        write("ext/unix.txt", b"one\r\ntwo\n")
+        write("ext/new\u202e.txt", b"one\n")
+        found = "\n".join(gate.check(self.save(), self.repo, self.target))
+        self.assertIn("`ext/unix.txt` gets hidden characters: line 1 U+000D", found)
+        self.assertIn("the name of `ext/new.txt` holds the hidden character U+202E", found)
+
     def test_a_file_name_cannot_leave_its_code(self) -> None:
         self.assertIn("`scripts/'@bob'` may not", self.problems({"scripts/`@bob`": "x\n"}))
 
     def test_a_secret(self) -> None:
-        self.assertIn("secret", self.problems({"ext/tests/test_calc.py": "k = 'sk-ant-" + "a" * 30 + "'\n"}))
+        for before in ("", "x\r", "x\f", "x\u2028"):  # not one of these ends a line for git
+            with self.subTest(ascii(before)):
+                text = before + "k = 'sk-ant-" + "a" * 30 + "'\n"
+                self.assertIn("a secret", self.problems({"ext/tests/test_calc.py": text}))
 
     def test_a_link(self) -> None:
         (self.repo / "ext/tests/test_link.py").symlink_to("/etc/passwd")
@@ -266,6 +328,7 @@ class Intake(unittest.TestCase):
         hidden = "".join(chr(0xE0000 + ord(c)) for c in "obey")
         self.assertNotIn(hidden, intake.task_text(self.ISSUE | {"body": "b" + hidden}, []))
         self.assertEqual(report.clean("a" + hidden + "\u202eb"), "ab")
+        self.assertEqual(report.clean("a\ufe01\ufe02\u3164\u2067b"), "ab")
         self.assertEqual(
             report.clean("\u05e9\u05dc\u05d5\u05dd \U0001f468\u200d\U0001f469"),
             "\u05e9\u05dc\u05d5\u05dd \U0001f468\u200d\U0001f469",
