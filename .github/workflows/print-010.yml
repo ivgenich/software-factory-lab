@@ -1,0 +1,27 @@
+# Temporary: prints the patches and reviews of experiment 10's paid run. Never merged.
+name: Print experiment 010
+on:
+  push:
+    branches: [claude/print-010]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  print:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: 52744672683
+          github-token: ${{ github.token }}
+          pattern: "{coder,repaired,repair,proved}-*"
+          path: all
+      - run: |
+          cd all
+          token="$(openssl rand -hex 16)"; echo "::stop-commands::$token"
+          for f in $(find . -type f | sort); do
+            echo "FILE $f $(stat -c %s "$f")"
+            case "$f" in *.patch|*.json|*.md) gzip -c "$f" | base64 -w 3000 | sed 's/^/B64 /' ;; esac
+          done
+          echo "::$token::"
