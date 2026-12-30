@@ -164,9 +164,8 @@ jobs:
           if [ -n "$SHARES" ]; then
             share() { jq -r --arg name "$1" '.[$name]' <<<"$SHARES"; }
             before=("spent/classify.json=$(share classify)" "spent/triage.json=$(share triage)")
-            if [ "$ROLE" = repair ]; then
-              before+=("change/cost.json=$(share coder)" "change/review.json=$(share reviewer)")
-            fi
+            if [ "$ROLE" != coder ]; then before+=("change/cost.json=$(share coder)"); fi
+            if [ "$ROLE" = repair ]; then before+=("change/review.json=$(share reviewer)"); fi
           fi
           usd=$(PYTHONPATH=factory /usr/bin/python3 -m factory.budget --own "$OWN" --before "${before[@]}")
           echo "up to \$$usd"

@@ -1,7 +1,7 @@
 # Experiment 10: what happens with vague issues?
 
-Status: done, 30 December 2026. **9 of 10 right**, one wrong change opened, $22.59. By the rules set before the run, nothing in the line
-changes.
+Status: done, 30 December 2026. **9 of 10 right**, one wrong change opened, $22.59. By the rules set before the run, no
+prompt or check in the line changes. Only the shares of the budget did, see below.
 
 In all earlier experiments the issue was precise: it named the tool, the field and the wanted result, and Claude had written it from the
 real fix. People do not write like that. Here ten past bugs of `coach-mcp-for-garmin` come back as a user would tell them: what they saw, in
@@ -52,9 +52,11 @@ The cause by our rules is "our hidden test wants too much". The score stays 9 of
 as right already, and both were still right after the repair. So "right before the review" is kinder than it sounds. The real fixes do not
 have these two faults.
 
-**The money.** Five of ten coders spent more than $1.75, which is the coder's own share of the usual $5. Without the unspent money of the
+**The money.** Five of ten coders spent more than $1.75, which was the coder's own share of the usual $5. Without the unspent money of the
 agents before it, which pull request 43 added, they would have reached their limit. This is worked out from the costs, not measured. The
 dearest coder, $2.17, came close to its limit of $2.20 here. No reviewer spent more than $0.73 of its $1.50.
+So the shares were changed afterwards. That follows from the costs, not from the rules: 45 % for the coder and 20 % for the reviewer, who now
+also gets what the agents before it left.
 
 No change was stopped by the gate, and none had more than 8 files.
 

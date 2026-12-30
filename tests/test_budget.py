@@ -41,7 +41,7 @@ class Budget(unittest.TestCase):
         agent, line = ((FLOWS / name).read_text("utf-8") for name in ("agent.yml", "line.yml"))
         self.assertIn("python3 -m factory.budget --own", agent)
         self.assertIn("BUDGET_USD: ${{ steps.money.outputs.usd }}", agent)
-        self.assertEqual(line.count("shares: ${{ needs.intake.outputs.shares }}"), 2)
+        self.assertEqual(line.count("shares: ${{ needs.intake.outputs.shares }}"), 3)
 
 
 if __name__ == "__main__":
