@@ -133,6 +133,33 @@ def load_target(name: str) -> dict[str, Any]:
     return target
 
 
+def spent(answer: dict[str, Any]) -> dict[str, Any]:
+    """What an agent used and how it ended, from Claude Code's answer. What the answer does not say is None.
+
+    Its "usage" is 0 after a spent budget, so the tokens come from "modelUsage", which has a row for each model.
+    """
+    good = not answer.get("is_error", True) and answer.get("subtype") == "success"
+    failed = "error" if answer.get("subtype") in (None, "success") else str(answer["subtype"])
+    models = answer.get("modelUsage")
+    models = models if isinstance(models, dict) and all(isinstance(row, dict) for row in models.values()) else {}
+    names = {
+        "input": "inputTokens",
+        "output": "outputTokens",
+        "cache_read": "cacheReadInputTokens",
+        "cache_write": "cacheCreationInputTokens",
+    }
+    tokens = {name: [row.get(key) for row in models.values()] for name, key in names.items()}
+    return {
+        "cost_usd": answer.get("total_cost_usd"),
+        "turns": answer.get("num_turns"),
+        "ended": "success" if good else failed if answer else "no_answer",  # none is left when its time was up
+        "duration_ms": answer.get("duration_ms"),
+        "models": sorted(models) or None,
+        "tokens": {n: sum(v) if v and all(type(x) is int for x in v) else None for n, v in tokens.items()},
+        "claude_code": os.environ.get("CLAUDE_CODE_VERSION") or None,
+    }
+
+
 def branch_for(issue: int) -> str:
     return f"factory/issue-{issue}"
 

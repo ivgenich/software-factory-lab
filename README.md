@@ -116,6 +116,11 @@ The run's page says what happened. Nothing below writes to the target by itself.
 
 What one run cost is in its pull request or comment. For all runs together, look in the Claude Console.
 
+Every run also leaves the artifact `record`: `record.json` with its outcome and reasons, what each agent used, versions, counts of tests,
+checks and findings, and hashes, but no text of an issue or an agent. It is written before you approve and stays true when you never do;
+the publish job adds `record-final`, with the approval and the pull request. What is not known is null. Nothing reads it to decide
+anything. GitHub deletes it with the run's other artifacts, after 90 days unless the repository's settings say otherwise.
+
 ## Release note and lessons
 
 The release note goes into the pull request and into the comment on the issue, where the person who asked reads it. The changelog

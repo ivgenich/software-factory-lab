@@ -144,6 +144,7 @@ jobs:
           permission-pull-requests: write
           permission-issues: write
       - name: One pull request or one comment
+        id: publish
         env:
           FACTORY_TOKEN: ${{ steps.token.outputs.token }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -153,6 +154,29 @@ jobs:
           SEEN: ${{ needs.line.outputs.digest }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: PYTHONPATH=factory python3 -m factory.publish --target "$TARGET" --run run --repo target --run-url "$RUN_URL" --expect "$SEEN"
+      # What became of it, beside the record of the preview, which stays. A failure here only shows on the run's page.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ always() }}
+        continue-on-error: true
+        with:
+          name: record
+          path: record
+      - name: The record, with the approval and what was published
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          APPROVAL: ${{ steps.publish.outputs.approval }}
+          PUBLICATION: ${{ steps.publish.outputs.publication }}
+          PULL_REQUEST: ${{ steps.publish.outputs.pull_request }}
+        run: PYTHONPATH=factory python3 -m factory.record published --file record/record.json --out record-final/record.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        continue-on-error: true
+        with:
+          name: record-final
+          path: record-final
+          if-no-files-found: error
+          overwrite: true
 
   # Proposes the lessons as a draft pull request to this repository. Merging it is accepting them; nothing here merges.
   propose-lessons:

@@ -10,12 +10,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-from factory.common import set_output, write_json
+from factory.common import set_output, spent, write_json
 
 
 def read(answer: dict[str, Any]) -> dict[str, Any]:
     """No answer is no decision. The coder's "done" is a "go", so the two can be compared."""
-    out = {"cost_usd": answer.get("total_cost_usd"), "turns": answer.get("num_turns")}
+    out = spent(answer)
     good = not answer.get("is_error", True) and answer.get("subtype") == "success"
     said = answer.get("structured_output") if good else None
     if not said:

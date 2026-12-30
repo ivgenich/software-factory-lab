@@ -12,7 +12,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from factory.common import set_output, show, write_json
+from factory.common import set_output, show, spent, write_json
 
 
 def main() -> None:
@@ -29,12 +29,9 @@ def main() -> None:
         answer = {}
     keys = ("subtype", "is_error", "num_turns", "total_cost_usd", "permission_denials")
     show(str({key: answer.get(key) for key in keys}))
-    cost = answer.get("total_cost_usd")
-    good = not answer.get("is_error", True) and answer.get("subtype") == "success"
-    failed = "error" if answer.get("subtype") in (None, "success") else str(answer["subtype"])
-    ended = "success" if good else failed if answer else "no_answer"  # none is left when its time was up
-    write_json(args.out / "cost.json", {"cost_usd": cost, "turns": answer.get("num_turns"), "ended": ended})
-    result = (answer.get("structured_output") or {}) if good else {}
+    used = spent(answer)
+    write_json(args.out / "cost.json", used)
+    result = (answer.get("structured_output") or {}) if used["ended"] == "success" else {}
     write_json(args.out / "result.json", result)
     # The checks and the reviewer only look at a change its author calls done.
     set_output(status="done" if result.get("status") == "done" else "")
