@@ -11,7 +11,9 @@ target=$1 repo=$2 task=$(realpath "$3") answer=$(realpath -m "$4")
 # A target that runs the line in its own Actions keeps its settings in its own repository.
 settings=${TARGET_DIR:-$here/../targets}
 notes=$settings/$target.md lessons=$settings/$target.lessons.md
-rules_file=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["rules_file"])' "$settings/$target.json")
+# This script holds the key. So: the system's own Python, which the target's packages cannot change, and -I, or a json.py
+# that the agent leaves in the checkout would run here.
+rules_file=$(/usr/bin/python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["rules_file"])' "$settings/$target.json")
 prompt=${PROMPT:-coder}
 schema=$here/result.schema.json tools=Bash,Read,Edit
 edits=yes model=claude-opus-5-6
@@ -57,7 +59,7 @@ claude --bare -p \
 	--no-session-persistence <"$task" >"$answer" || code=$?
 echo "claude ended with $code"
 # Why it failed, for the owner.
-python3 -B - "$answer" "$here/.." <<'PY'
+/usr/bin/python3 -I -B - "$answer" "$here/.." <<'PY'
 import json, sys
 sys.path.insert(0, sys.argv[2])
 from factory.common import show

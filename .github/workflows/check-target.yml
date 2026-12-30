@@ -14,7 +14,12 @@ on:
       target: {type: string, required: true}
       own_settings: {type: boolean, default: false}
   pull_request:
-    paths: ["targets/**", "factory/check_target.py", "factory/verify.py", ".github/workflows/check-target.yml"]
+    paths:
+      - "targets/**"
+      - "factory/check_target.py"
+      - "factory/setup_target.py"
+      - "factory/verify.py"
+      - ".github/workflows/check-target.yml"
 
 permissions: {}
 
@@ -69,12 +74,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ steps.base.outputs.python }}
-      - name: What the target's checks need
-        run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
       - name: The jail for the code an agent wrote
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
           # Ubuntu 24.04 stops bubblewrap unless this is off
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: What the target's checks need, shut in as in agent.yml
+        run: |
+          PYTHONPATH=factory /usr/bin/python3 -m factory.setup_target --target "$TARGET" --repo target \
+            --python "$(command -v python)"
       - name: One test module and every check
         run: PYTHONPATH=factory python -m factory.check_target run --target "$TARGET" --repo target
