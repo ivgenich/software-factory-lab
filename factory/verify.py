@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from factory import gate, jest, mutate
-from factory.common import git, load_target, set_output, stop, write_json
+from factory.common import git, load_target, set_output, show, stop, write_json
 
 TIMEOUT = 600
 MAX_REPORT = 50_000_000  # bytes
@@ -162,7 +162,7 @@ def build(repo: Path, target: dict[str, Any], copy: Path | None = None) -> bool:
     for command in target.get("test_build", []):
         passed, output = run(command, repo, copy=copy)
         if not passed:
-            print(f"--- {' '.join(command)}: fail\n{output[-TAIL:]}")
+            show(output[-TAIL:], f"--- {' '.join(command)}: fail")
             return False
     return True
 
@@ -213,7 +213,7 @@ def run_in(
             )
             results[module] = None if "error" in found or not found["ran"] else set(found["failed"])
             if not quiet:
-                print(f"--- {module}: {found}\n{output[-TAIL:]}")
+                show(output[-TAIL:], f"--- {module}: {found}")
             continue
         command = [part.replace("{name}", Path(module).name) for part in target["test_command"]]
         passed, output = run(command, repo / target["test_cwd"], timeout, copy)
@@ -222,7 +222,7 @@ def run_in(
         if idle is not None and passed and all_skipped(output):
             idle.add(module)
         if not quiet:
-            print(f"--- {module}: {'pass' if passed else 'fail'}\n{output[-TAIL:]}")
+            show(output[-TAIL:], f"--- {module}: {'pass' if passed else 'fail'}")
     return results
 
 
@@ -269,7 +269,7 @@ def strength(tests: list[str], code: list[str], repo: Path, target: dict[str, An
     try:
         return mutate.strength(repo, code, lambda: run_tests(tests, repo, target, limit, quiet=True))
     except Exception as error:  # whatever goes wrong here, the change was already judged
-        print(f"--- the breaks: {type(error).__name__}: {error}")
+        show(str(error), f"--- the breaks: {type(error).__name__}")
         return {"error": type(error).__name__}
 
 
@@ -300,7 +300,7 @@ def verify(patch: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
         [f["path"] for f in files if f["path"] in tests and f["status"] == "M"], repo
     )
     for command, passed, output in run_checks(repo, target):
-        print(f"--- {command}: {'pass' if passed else 'fail'}\n{output[-TAIL:]}")
+        show(output[-TAIL:], f"--- {command}: {'pass' if passed else 'fail'}")
         report["checks"].append({"command": command, "passed": passed})
     proven = any(p["fails_before"] for p in report["proof"]) and all(p["passes_after"] for p in report["proof"])
     report["ok"] = proven and all(c["passed"] for c in report["checks"])
@@ -308,7 +308,7 @@ def verify(patch: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
         put_back(repo, target, known)
         still_there = [f["path"] for f in code if f["status"] != "D"]
         report["strength"] = strength(tests, still_there, repo, target, seconds)
-        print(f"--- the breaks: {report['strength']}")
+        show(str(report["strength"]), "--- the breaks")
     return report
 
 

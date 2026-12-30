@@ -35,7 +35,7 @@ def failures(repo: Path, target: dict[str, Any]) -> list[str]:
     elif not any(got == set() for got in (verify.run_tests([m], repo, target)[m] for m in modules[:5])):
         found.append("`test_command`: none of the first test modules passes")
     for command, passed, output in verify.run_checks(repo, target):
-        print(f"--- {command}: {'pass' if passed else 'fail'}\n{output[-verify.TAIL :]}")
+        verify.show(output[-verify.TAIL :], f"--- {command}: {'pass' if passed else 'fail'}")
         if not passed:
             found.append(f"`checks`: {command} fails on the target's own code")
     return found

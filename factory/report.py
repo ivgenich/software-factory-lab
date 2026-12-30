@@ -21,6 +21,11 @@ def clean(text: Any, limit: int = 1200) -> str:
     return value if len(value) <= limit else value[:limit] + " [cut]"
 
 
+def quoted(text: Any, limit: int = 1200) -> str:
+    """Agent text of more than one line as a quote: a heading, a table or an open code block in it ends with it."""
+    return "\n".join(f"> {row}".rstrip() for row in clean(text, limit).splitlines())
+
+
 def line(text: Any, limit: int = 300) -> str:
     return " ".join(clean(text, limit).split()).replace("|", "\\|")
 
@@ -136,7 +141,7 @@ def release_note(note: dict[str, Any]) -> list[str]:
         return ["No answer, so there is no note. Write one if users will notice the change."]
     if not note["visible"]:
         return [f"None: users will not notice this change. {line(note['reason'])}"]
-    return [clean(note["note"], 600), "", f"Why it says so: {line(note['reason'])}"]
+    return [quoted(note["note"], 600), "", f"Why it says so: {line(note['reason'])}"]
 
 
 def lessons(found: dict[str, Any]) -> list[str]:
@@ -150,7 +155,7 @@ def lessons(found: dict[str, Any]) -> list[str]:
             f"  - Found: {line(row['finding'])}",
             f"  - Why it was missed: {line(row['missed'])}",
         ]
-    return [clean(found["summary"], 600), "", *(rows or ["No lesson proposed."])]
+    return [quoted(found["summary"], 600), "", *(rows or ["No lesson proposed."])]
 
 
 def pr_body(
@@ -177,7 +182,7 @@ def pr_body(
             *([f"> **{NEEDS_REVIEW}: review this yourself before you merge it.** {needs}", ""] if needs else []),
             "## What and why",
             "",
-            clean(result.get("summary")),
+            quoted(result.get("summary")),
             "",
             "## Linked issue",
             "",

@@ -106,7 +106,7 @@ def failing(
     for name in (n for n in names if not first[n]):
         passed, tail = run_module(name, repo, target, may_be_empty, only)
         if not passed:
-            print(f"--- {name}: fail\n{tail[-verify.TAIL :]}")
+            verify.show(tail[-verify.TAIL :], f"--- {name}: fail")
             bad.append(name)
     return bad
 
@@ -201,7 +201,7 @@ def grade(plan: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     try:
         row |= {"gate_ok": would_publish(args.repo, patch, target), "code_lines": code_lines(args.repo, patch)}
     except RuntimeError as error:
-        print(error)
+        verify.show(str(error))
     done = result.get("status") == "done"
     row["opened"] = done and (row["gate_ok"] or args.variant == "single")
     return row

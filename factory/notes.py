@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from factory import gate, publish
-from factory.common import load_target, set_output, write_json
+from factory.common import load_target, set_output, show, write_json
 
 MAX_LESSONS = 3
 MAX_LESSON = 300
@@ -115,7 +115,7 @@ def main() -> None:
     else:
         answer = publish.read(args.answer)
         found = read_lessons(answer) if args.step == "read-lessons" else read_release_note(answer)
-        print(json.dumps(found, indent=2, ensure_ascii=False).replace("::", ":\u200b:"))
+        show(json.dumps(found, indent=2, ensure_ascii=False))
         write_json(args.out, found)
         if args.step == "read-lessons":
             set_output(lessons=str(len(found["lessons"])))

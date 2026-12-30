@@ -9,7 +9,7 @@ import argparse
 import subprocess
 from pathlib import Path
 
-from factory.common import load_target
+from factory.common import load_target, show, stop
 
 
 def main() -> None:
@@ -18,7 +18,12 @@ def main() -> None:
     parser.add_argument("--repo", required=True, type=Path)
     args = parser.parse_args()
     for command in load_target(args.target)["setup"]:
-        subprocess.run(command, cwd=args.repo, check=True)
+        done = subprocess.run(
+            command, cwd=args.repo, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace"
+        )
+        show(done.stdout, f"--- {' '.join(command)}")
+        if done.returncode:
+            stop(f"What the target's checks need could not be installed: {command[0]} ended with {done.returncode}.")
 
 
 if __name__ == "__main__":

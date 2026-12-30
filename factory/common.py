@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import subprocess
 import time
 import urllib.error
@@ -50,6 +51,18 @@ JEST: dict[str, type] = {"node": str, "review_test_name": str, "code_suffixes": 
 def visible(text: str) -> str:
     """The text without what a person reading it would not see."""
     return HIDDEN.sub("", text)
+
+
+def show(text: str, head: str = "") -> None:
+    """Print text of an agent, or of code from outside, so that neither GitHub nor a reader takes it for ours.
+
+    GitHub obeys "::error::" at the start of a line and "##[error]" anywhere. A random word switches this off and on.
+    HEAD is our own line above the text. Each line of the text starts with a bar, so it cannot look like one of ours.
+    """
+    pause = secrets.token_hex(16)
+    first = [" ".join(visible(head).split())] if head else []
+    rows = [*first, *(f"| {visible(row)}" for row in text.splitlines())]
+    print("\n".join([f"::stop-commands::{pause}", *rows, f"::{pause}::"]), flush=True)
 
 
 def stop(why: str) -> NoReturn:

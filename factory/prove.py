@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from factory import gate, jest, verify
-from factory.common import git, load_target, set_output, write_json
+from factory.common import git, load_target, set_output, show, write_json
 
 TIMEOUT = 180
 MAX_TEST = 20_000
@@ -54,11 +54,11 @@ def run(module: Path, repo: Path, target: dict[str, Any], copy: Path | None = No
             lambda command, cwd: verify.run(command, cwd, TIMEOUT, copy),
             lambda name: verify.read_report(name, repo, copy),
         )
-        print(f"--- {module.name}\n{output[-verify.TAIL :]}")
+        show(output[-verify.TAIL :], f"--- {module.name}")
         return found
     command = [part.replace("{name}", module.name) for part in target["test_command"]]
     _, output = verify.run(command, repo / target["test_cwd"], TIMEOUT, copy)
-    print(f"--- {module.name}\n{output[-verify.TAIL :]}")
+    show(output[-verify.TAIL :], f"--- {module.name}")
     return outcome(output)
 
 
