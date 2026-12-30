@@ -46,9 +46,10 @@ jobs:
       issues: read
     with:
       target: ${{ inputs.target }}
-      issue: ${{ inputs.issue }}
+      # A number typed into the form arrives as text, and a called workflow that wants a number then never starts.
+      issue: ${{ fromJSON(inputs.issue) }}
       dry_run: ${{ inputs.dry_run }}
-      budget_usd: ${{ inputs.budget_usd }}
+      budget_usd: ${{ fromJSON(inputs.budget_usd) }}
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
