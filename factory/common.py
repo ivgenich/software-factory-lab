@@ -46,6 +46,8 @@ SETTINGS: dict[str, type] = {
     "checks": list,
 }
 JEST: dict[str, type] = {"node": str, "review_test_name": str, "code_suffixes": list}
+FORMATS = ("unittest", "jest")
+NOT_YET = ("pytest", "vitest")  # test runners a target may not use yet; take one out when its output can be read
 
 
 def visible(text: str) -> str:
@@ -70,12 +72,15 @@ def stop(why: str) -> NoReturn:
     text = " ".join(why.split())
     if os.environ.get("GITHUB_ACTIONS"):
         print(f"::error::{text.replace('%', '%25')}")
+        set_output(why=text)
     raise SystemExit(text)
 
 
 def wrong_settings(target: dict[str, Any]) -> list[str]:
     """What is missing or cannot work in a target's settings."""
-    jest = target.get("test_format") == "jest"
+    if (form := target.get("test_format", "unittest")) not in FORMATS:
+        return [f"`test_format` is {form!r}, which is not supported: it has to be {' or '.join(FORMATS)}"]
+    jest = form == "jest"
     found = [
         f"`{key}` is missing or is not a {kind.__name__}"
         for key, kind in (SETTINGS | JEST if jest else SETTINGS).items()
@@ -95,13 +100,16 @@ def wrong_settings(target: dict[str, Any]) -> list[str]:
     for key in ("setup", "checks", "test_build"):
         if not all(isinstance(c, list) and c and all(isinstance(p, str) for p in c) for c in target.get(key, [])):
             found.append(f"`{key}` has to be a list of commands, each a list of words")
-    if target.get("test_format", "unittest") not in ("unittest", "jest"):
-        found.append("`test_format` has to be unittest or jest")
     if not target["test_paths"]:
         found.append("`test_paths` is empty")
     words = " ".join(map(str, target["test_command"]))
     needed = ("{path}", "{report}") if jest else ("{name}",)
     found += [f"`test_command` does not say where the test's {word} goes" for word in needed if word not in words]
+    found += [
+        f"`test_command` runs {name}, which is not supported yet: the factory reads what unittest or Jest reports"
+        for name in NOT_YET
+        if re.search(rf"(?:^|[\s/]){name}(?![\w-])", words)
+    ]
     return found
 
 

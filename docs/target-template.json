@@ -11,7 +11,14 @@
     ".github/**", ".claude/**", "*/.claude/*", ".mcp.json", ".vscode/*", ".devcontainer/*",
     "AGENTS.md", "*/AGENTS.md", "CLAUDE.md", "*/CLAUDE.md", "CLAUDE.local.md",
     "Dockerfile", "compose*.yaml", "pyproject.toml", "ruff.toml", "requirements*.txt", "uv.lock",
-    ".gitattributes", "*/.gitattributes", "sitecustomize.py", "*/sitecustomize.py"
+    ".gitattributes", "*/.gitattributes", "sitecustomize.py", "*/sitecustomize.py",
+    "package.json", "*/package.json", "package-lock.json", "*/package-lock.json", "npm-shrinkwrap.json",
+    "*/npm-shrinkwrap.json", "pnpm-lock.yaml", "*/pnpm-lock.yaml", "pnpm-workspace.yaml", "yarn.lock", "*/yarn.lock",
+    ".npmrc", "*/.npmrc", ".yarnrc*", "*/.yarnrc*", "tsconfig*.json", "*/tsconfig*.json",
+    "jest.config.*", "*/jest.config.*", "vitest.config.*", "*/vitest.config.*", "vitest.workspace.*",
+    "*/vitest.workspace.*", "vite.config.*", "*/vite.config.*", "babel.config.*", "*/babel.config.*",
+    "conftest.py", "*/conftest.py", "pytest.ini", "*/pytest.ini", ".pytest.ini", "*/.pytest.ini",
+    "tox.ini", "*/tox.ini", "setup.cfg", "*/setup.cfg", "*/pyproject.toml"
   ],
   "allowed_exceptions": [],
   "test_paths": ["app/tests/test_*.py"],

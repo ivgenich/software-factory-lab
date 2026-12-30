@@ -1,3 +1,4 @@
+# line.yml runs this before its first agent.
 # Are a target's settings right? Its setup, one test module and its checks run on its own code. No AI, no secret, no cost.
 name: Check target
 run-name: "Check target: ${{ inputs.target }}"
@@ -13,6 +14,14 @@ on:
     inputs:
       target: {type: string, required: true}
       own_settings: {type: boolean, default: false}
+      sha:
+        description: The commit to check. Without it, the branch a run would start from
+        type: string
+        default: ""
+    outputs:
+      why:
+        description: Why the target is not ready, empty when it is or when the check itself broke down
+        value: ${{ jobs.check.outputs.why }}
   pull_request:
     paths:
       - "targets/**"
@@ -39,6 +48,8 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    outputs:
+      why: ${{ steps.base.outputs.why || steps.setup.outputs.why || steps.run.outputs.why }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,7 +66,8 @@ jobs:
       - id: base
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: PYTHONPATH=factory python3 -m factory.check_target base --target "$TARGET"
+          SHA: ${{ inputs.sha }}
+        run: PYTHONPATH=factory python3 -m factory.check_target base --target "$TARGET" --sha "$SHA"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ steps.base.outputs.repo }}
@@ -80,8 +92,10 @@ jobs:
           # Ubuntu 24.04 stops bubblewrap unless this is off
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: What the target's checks need, shut in as in agent.yml
+        id: setup
         run: |
           PYTHONPATH=factory /usr/bin/python3 -m factory.setup_target --target "$TARGET" --repo target \
             --python "$(command -v python)"
       - name: One test module and every check
+        id: run
         run: PYTHONPATH=factory python -m factory.check_target run --target "$TARGET" --repo target
