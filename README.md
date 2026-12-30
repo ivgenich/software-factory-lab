@@ -77,8 +77,8 @@ The [install guide](docs/install.md) has the details, what your repository needs
 
 - Read the whole change and its tests before you approve. An issue is text from anyone and can mislead an agent, a test can prove
   little, and a test written to deceive can forge its own result. [SECURITY.md](SECURITY.md) says what is protected and what is not.
-- These parts are covered by this repository's tests but **have not run on GitHub end to end yet**: the approval code, the five
-  outcomes, `record.json`, "Re-run failed jobs" with the new checks, and the reviewer beside `verify`.
+- These parts are covered by this repository's tests but **have not run on GitHub end to end yet**: the approval code, the outcomes
+  other than `CHECKS_PASSED`, and "Re-run failed jobs" with the new checks.
 - pytest and Vitest were tested with recorded reports and tried in the jail. No real target uses them yet.
 - Without a fork a run ends at the preview. It opens no pull request, so for a private repository none does.
 - The budget is Claude Code's own estimate, so a bill can go a little past it. With less than about $3 the reviewer can run out.
