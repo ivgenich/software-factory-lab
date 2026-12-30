@@ -166,7 +166,8 @@ jobs:
             factory/agent/run.sh "$TARGET" target task.md answer.json
       - name: Its verdict
         id: read
-        if: ${{ !cancelled() && inputs.role == 'reviewer' }}
+        # Not when the gate refused the change: then the reviewer never started, and cost nothing.
+        if: ${{ !cancelled() && inputs.role == 'reviewer' && steps.agent.outcome != 'skipped' }}
         run: PYTHONPATH=factory /usr/bin/python3 -m factory.review read --answer answer.json --patch change/change.patch --out out/review.json
       - name: The kind of the issue
         id: classify
