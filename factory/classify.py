@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from factory.common import set_output, write_json
+from factory.common import set_output, visible, write_json
 
 SHOWN = 400  # characters of another issue's text
 
@@ -23,7 +23,11 @@ def others(issues: list[dict[str, Any]], number: int) -> list[dict[str, Any]]:
     """The older open issues, newest first. Only an older one can be the original."""
     rows = [i for i in issues if "pull_request" not in i and i["number"] < number]
     return [
-        {"number": i["number"], "title": i["title"], "text": " ".join((i.get("body") or "").split())[:SHOWN]}
+        {
+            "number": i["number"],
+            "title": visible(i["title"]),
+            "text": " ".join(visible(i.get("body") or "").split())[:SHOWN],
+        }
         for i in sorted(rows, key=lambda i: -i["number"])
     ][:100]
 

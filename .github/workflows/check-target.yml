@@ -1,0 +1,58 @@
+# Are a target's settings right? Its setup, one test module and its checks run on its own code. No AI, no secret, no cost.
+name: Check target
+run-name: "Check target: ${{ inputs.target }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Target repository (a file in targets/)
+        type: choice
+        options: [coach-mcp-for-garmin]
+  pull_request:
+    paths: ["targets/**", "factory/check_target.py", "factory/verify.py", ".github/workflows/check-target.yml"]
+
+permissions: {}
+
+env:
+  TARGET: ${{ inputs.target || 'coach-mcp-for-garmin' }}
+  PYTHONDONTWRITEBYTECODE: "1"
+  FACTORY_JAIL: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: factory
+          persist-credentials: false
+      - id: base
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: PYTHONPATH=factory python3 -m factory.check_target base --target "$TARGET"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.base.outputs.repo }}
+          ref: ${{ steps.base.outputs.base }}
+          path: target
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ steps.base.outputs.python }}
+      - name: What the target's checks need
+        run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
+      - name: The jail for the code an agent wrote
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+          # Ubuntu 24.04 stops bubblewrap unless this is off
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: One test module and every check
+        run: PYTHONPATH=factory python -m factory.check_target run --target "$TARGET" --repo target
