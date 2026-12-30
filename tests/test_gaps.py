@@ -41,11 +41,15 @@ class Gaps(Repo):
         self.assertTrue(task.startswith("Review the staged change.\n"))
         self.assertEqual((self.repo / "ext/calc.py").read_text(), LIMIT)
 
+    def test_a_test_that_failed_before_does_not_hide_the_gap(self) -> None:
+        more = WEAK + "\n    def test_old(self):\n        self.fails()\n"
+        self.assertIn("became `if (a < b):`", self.main({"ext/calc.py": LIMIT, "ext/tests/test_calc.py": more}))
+
     def test_nothing_is_said_without_a_gap_or_a_measurement(self) -> None:
-        endless = TEST.replace("self.assertEqual", "__import__('time').sleep(9); self.assertEqual")
+        endless = WEAK.replace("self.assertEqual", "__import__('time').sleep(9); self.assertEqual")
         for name, files in {
             "strong tests": {"ext/calc.py": NEW, "ext/tests/test_calc.py": TEST},
-            "tests that fail": {"ext/calc.py": OLD + "\n", "ext/tests/test_calc.py": TEST},
+            "tests that do not load": {"ext/calc.py": LIMIT, "ext/tests/test_calc.py": TEST},
             "tests that are slow": {"ext/calc.py": LIMIT, "ext/tests/test_calc.py": endless},
             "no Python": {"ext/a.js": "let a = 1 + 1\n", "ext/tests/test_calc.py": TEST},
             "no test": {"ext/calc.py": NEW},
@@ -55,7 +59,7 @@ class Gaps(Repo):
             sh(self.repo, "reset", "-q", "--hard")
 
     def test_its_own_failure_does_not_stop_the_review(self) -> None:
-        with mock.patch.object(verify, "run_tests", side_effect=RuntimeError("no")):
+        with mock.patch.object(verify, "run_modules", side_effect=RuntimeError("no")):
             self.assertEqual(self.main({"ext/calc.py": NEW, "ext/tests/test_calc.py": TEST}), TASK)
 
     def test_a_broken_line_never_reaches_the_reviewer(self) -> None:

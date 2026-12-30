@@ -33,8 +33,8 @@ def find(repo: Path, target: dict[str, Any], seconds: float = SECONDS) -> list[d
     start = time.monotonic()
     for test in tests:
         left = SLOWEST - (time.monotonic() - start)
-        if left <= 0 or verify.run_tests([test], repo, target, left, quiet=True)[test] != set():
-            return []  # too slow, or it fails without any break: `verify` says so
+        if left <= 0 or verify.run_modules([test], repo, target, left, quiet=True)[test]["state"] != "ran":
+            return []  # too slow, or it does not run: `verify` says so. One that fails can still notice a break
     limit = min(SLOWEST, max(10.0, 5 * (time.monotonic() - start)))  # a break can make a loop endless
     got = mutate.strength(
         repo, changed, lambda: verify.run_tests(tests, repo, target, limit, quiet=True), seconds=seconds
