@@ -1,0 +1,104 @@
+# The first start in a repository that runs the line itself: write its settings, or check the ones that are there.
+# No AI, no secret, no cost. New settings go to the branch factory-settings, for the owner to read and merge.
+name: Start
+
+on:
+  workflow_call:
+  pull_request: # here only the first job runs, on this repository itself
+    paths:
+      - "factory/new_target.py"
+      - "docs/target-template.json"
+      - ".github/workflows/start.yml"
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Reads the repository and runs nothing of it.
+  settings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      made: ${{ steps.settings.outputs.made }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: factory
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: target
+          persist-credentials: false
+      - id: settings
+        env:
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ -e target/.factory/project.json ]; then
+            echo "The settings are there."
+          else
+            PYTHONPATH=factory python3 -B -m factory.new_target --repo target --slug "$GITHUB_REPOSITORY" \
+              --owner "$GITHUB_ACTOR" --branch "$BRANCH" --inside
+            echo "made=yes" >>"$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ steps.settings.outputs.made == 'yes' }}
+        with:
+          name: factory-settings
+          path: target/.factory/project.*
+          include-hidden-files: true
+          if-no-files-found: error
+
+  # The only job that writes: two files on a new branch. It has the repository's token and runs no code of it.
+  propose:
+    needs: settings
+    if: ${{ needs.settings.outputs.made == 'yes' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.push.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: factory-settings
+          path: .factory
+      - id: push
+        env:
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          git config core.hooksPath /dev/null
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --quiet --create factory-settings
+          git add --force .factory/project.json .factory/project.md
+          git commit --quiet --message "Settings for software-factory-lab"
+          if ! git push --quiet origin factory-settings; then
+            echo "::error::Could not push the branch factory-settings. When it is there already, start from it, or delete it."
+            exit 1
+          fi
+          echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
+          {
+            echo 'The settings are on the branch `factory-settings`. Read them, and see below whether they work.'
+            echo
+            echo "[Open the pull request]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$BRANCH...factory-settings?expand=1)"
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  check:
+    needs: [settings, propose]
+    if: ${{ !cancelled() && needs.settings.result == 'success' && needs.propose.result != 'failure' && github.event_name != 'pull_request' }}
+    uses: ./.github/workflows/check-target.yml
+    permissions:
+      contents: read
+    with:
+      target: project
+      own_settings: true
+      sha: ${{ needs.propose.outputs.sha || github.sha }}

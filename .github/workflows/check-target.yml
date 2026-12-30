@@ -1,15 +1,15 @@
 # line.yml runs this before its first agent.
 # Are a target's settings right? Its setup, one test module and its checks run on its own code. No AI, no secret, no cost.
 name: Check target
-run-name: "Check target: ${{ inputs.target }}"
+run-name: "Check target: ${{ inputs.target || vars.FACTORY_TARGET || (github.repository == 'ivgenich/software-factory-lab' && 'coach-mcp-for-garmin' || 'no-target-given') }}"
 
 on:
   workflow_dispatch:
     inputs:
       target:
-        description: Target repository (a file in targets/)
-        type: choice
-        options: [coach-mcp-for-garmin]
+        description: "Its name in targets/, without .json. Empty: the repository variable FACTORY_TARGET"
+        type: string
+        default: ""
   workflow_call:
     inputs:
       target: {type: string, required: true}
@@ -33,7 +33,7 @@ on:
 permissions: {}
 
 env:
-  TARGET: ${{ inputs.target || 'coach-mcp-for-garmin' }}
+  TARGET: ${{ inputs.target || vars.FACTORY_TARGET || (github.repository == 'ivgenich/software-factory-lab' && 'coach-mcp-for-garmin' || 'no-target-given') }}
   TARGET_DIR: ${{ inputs.own_settings && 'target/.factory' || '' }}
   PYTHONDONTWRITEBYTECODE: "1"
   FACTORY_JAIL: "1"
@@ -61,6 +61,7 @@ jobs:
         if: ${{ inputs.own_settings }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.sha }}
           path: target
           persist-credentials: false
       - id: base

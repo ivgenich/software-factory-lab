@@ -127,7 +127,8 @@ As of 30 December 2026. This repository's tests cover these parts, but no whole 
 - the five outcomes;
 - `record.json`;
 - "Re-run failed jobs" together with the check that every verdict is about the same patch;
-- the reviewer beside `verify`.
+- the reviewer beside `verify`;
+- a paid run in a public repository that runs the line itself.
 
 The last [whole run](https://github.com/ivgenich/software-factory-lab/actions/runs/52694578256) was a dry run on the version before
 them. The same holds for other parts that came after it, such as the free check before the agents start, the throwaway copy for the

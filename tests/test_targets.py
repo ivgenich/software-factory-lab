@@ -40,7 +40,7 @@ class Settings(unittest.TestCase):
         self.assertEqual(set(template), set(common.SETTINGS))
 
     def test_mistakes_are_named_before_a_run_costs_money(self) -> None:
-        good = common.load_target(TARGETS[0])
+        good = common.load_target("coach-mcp-for-garmin")
         for change, word in (
             ({"max_files": None}, "max_files"),
             ({"repo": "x"}, "OWNER/NAME"),
@@ -70,10 +70,15 @@ class Settings(unittest.TestCase):
                     self.assertTrue(gate.matches(path, template))
         self.assertFalse(gate.matches("src/package.py", template))
 
-    def test_the_workflows_offer_every_target(self) -> None:
-        for name in ("factory.yml", "try-notes.yml", "check-target.yml"):
-            listed = re.findall(r"options: \[(.+)\]", (FLOWS / name).read_text())
-            self.assertEqual(sorted(listed[0].split(", ")), TARGETS, name)
+    def test_a_fork_never_falls_back_to_our_target(self) -> None:
+        ours = "github.repository == 'ivgenich/software-factory-lab' && 'coach-mcp-for-garmin' || 'no-target-given'"
+        for name, times in (("factory.yml", 4), ("check-target.yml", 2), ("watch.yml", 1)):
+            text = (FLOWS / name).read_text()
+            with self.subTest(name):
+                self.assertEqual(text.count(f"vars.FACTORY_TARGET || ({ours})"), times)
+                self.assertEqual(text.count("coach-mcp-for-garmin"), times)
+        with self.assertRaisesRegex(SystemExit, "no-target-given.json does not exist"):
+            common.load_target("no-target-given")
 
     def test_numbers_from_the_form_reach_the_line_as_numbers(self) -> None:
         # The form gives text. GitHub then never starts the called workflow, and says nothing.
