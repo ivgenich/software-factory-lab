@@ -42,8 +42,10 @@ def started(at: str, issue: int = 7) -> dict:
 
 
 class Watch(unittest.TestCase):
-    def why(self, *events: dict, edited: str | None = None, runs: tuple = (), said: tuple = (), issue=ISSUE) -> str:
-        return watch.why_not(issue, list(events), list(said), edited, list(runs), "t", TARGET)
+    def why(
+        self, *events: dict, edited: str | None = None, runs: tuple = (), said: tuple = (), issue=ISSUE, answers=True
+    ) -> str:
+        return watch.why_not(issue, list(events), list(said), edited, list(runs), "t", TARGET, answers)
 
     def test_the_owners_label_starts_it(self) -> None:
         self.assertEqual(self.why(label()), "")
@@ -76,6 +78,14 @@ class Watch(unittest.TestCase):
         run = started("2026-12-29T11:30:00Z")
         self.assertEqual(self.why(said=talk, runs=(run,), issue=PLAIN), "")
         self.assertEqual(self.why(label(at="2026-12-29T11:00:00Z"), said=talk, runs=(run,)), "")
+
+    def test_without_its_switch_an_answer_starts_nothing(self) -> None:
+        talk = (ended(), said("me", LATER))
+        self.assertEqual(self.why(said=talk, issue=PLAIN, answers=False), "no label by the owner")
+        run = started("2026-12-29T11:30:00Z")
+        old = label(at="2026-12-29T11:00:00Z")
+        self.assertIn("has started", self.why(old, said=talk, runs=(run,), answers=False))
+        self.assertEqual(self.why(label(at=LAST), said=talk, runs=(run,), answers=False), "")
 
     def test_one_answer_is_one_run(self) -> None:
         talk = (ended(), said("me", LATER))
@@ -113,7 +123,8 @@ class Watch(unittest.TestCase):
                 rows = [{"number": n, "labels": []} for n in (2, 3)]
                 return [*rows, {"number": 4, "labels": ISSUE["labels"]}, rows[0] | {"pull_request": {}}]
 
-        self.assertEqual([r["number"] for r in watch.candidates(Api(), "me")], [2, 4])
+        self.assertEqual([r["number"] for r in watch.candidates(Api(), "me", True)], [2, 4])
+        self.assertEqual([r["number"] for r in watch.candidates(Api(), "me", False)], [4])
 
     def test_the_workflow_gives_its_run_the_name_looked_for(self) -> None:
         text = (ROOT / ".github/workflows/factory.yml").read_text("utf-8")
