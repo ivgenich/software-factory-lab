@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from factory import gate
-from factory.common import set_output, write_json
+from factory.common import set_output, spent, write_json
 
 # The three outcomes of a review. review.json holds them as the verdicts "approve", "reject" and null.
 APPROVED, BLOCKED, REVIEW_FAILED = "APPROVED", "BLOCKED", "REVIEW_FAILED"
@@ -97,7 +97,7 @@ def read(answer: Any) -> dict[str, Any]:
     The verdict is None, with a reason, when the answer is missing, incomplete or contradicts itself.
     """
     answer = answer if isinstance(answer, dict) else {}
-    out = {"cost_usd": answer.get("total_cost_usd"), "turns": answer.get("num_turns")}
+    out = spent(answer)
     form = answer.get("structured_output")
     if not answer:
         why = "it left no readable answer, for example because its time was up"

@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from factory.common import set_output, show, visible, write_json
+from factory.common import set_output, show, spent, visible, write_json
 
 SHOWN = 400  # characters of another issue's text
 
@@ -52,7 +52,7 @@ def task(issue: str, older: list[dict[str, Any]]) -> str:
 
 def read(answer: dict[str, Any], older: list[dict[str, Any]], reply: bool) -> dict[str, Any]:
     """An answer that cannot be true counts as no answer, and no answer stops nothing."""
-    out = {"cost_usd": answer.get("total_cost_usd"), "kind": None, "duplicate_of": 0, "reason": ""}
+    out = spent(answer) | {"kind": None, "duplicate_of": 0, "reason": ""}
     good = not answer.get("is_error", True) and answer.get("subtype") == "success"
     said = answer.get("structured_output") if good else None
     if not said:

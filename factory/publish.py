@@ -227,10 +227,12 @@ def push(repo: Path, branch: str, message: str, api: GitHub) -> None:
     if not env["GIT_AUTHOR_EMAIL"].endswith("@users.noreply.github.com"):
         raise SystemExit("FACTORY_GIT_EMAIL must be a GitHub noreply address")
     git("commit", "--no-verify", "-m", message, cwd=repo, env=env)
-    if there := api.find(f"git/ref/heads/{branch}"):
-        if same_change(api, repo, there["object"]["sha"]):
-            return
+    there = api.find(f"git/ref/heads/{branch}")
+    if there and not same_change(api, repo, there["object"]["sha"]):
         stop(f"Not published: the branch {branch} already exists with another change. Delete it to run again.")
+    set_output(publication="unfinished")  # for the record, until there is a pull request
+    if there:
+        return
     # The token goes in the environment, not on the command line or into .git/config.
     basic = base64.b64encode(f"x-access-token:{api.token}".encode()).decode()
     env |= {
@@ -308,6 +310,7 @@ def check_approval(owner: str, code: str) -> None:
     if not isinstance(rows, list):
         stop("Not published: who approved this run is not known: GitHub's answer is not a list.")
     reasons = [why_not_approved(row, owner, code) for row in rows]
+    set_output(approval="approved" if "" in reasons else "not_valid")
     if "" not in reasons:
         found = "; ".join(f"approval {n}: {why}" for n, why in enumerate(reasons, 1)) or "GitHub knows of none"
         stop(
@@ -384,6 +387,7 @@ def run_job() -> None:
         )
     if args.dry_run:
         code = approval_code(seen, target, run) if args.ask and action != "none" else ""
+        set_output(outcome=outcome, reasons=" ".join(reasons))  # only for the record
         set_output(digest=seen, action=action, lessons_digest=lessons.digest(args.run / "lessons.json"))
         print(f"DRY RUN: nothing is pushed or posted.\naction: {action}\nbase: {run['base']}")
         print(f"outcome: {outcome}{f' ({", ".join(reasons)})' if reasons else ''}")
@@ -432,6 +436,7 @@ def run_job() -> None:
                 "POST", "pulls", {"title": title, "body": body, "head": branch, "base": run["base"], "draft": True}
             )
         )
+        set_output(publication="pull_request", pull_request=str(int(made["number"])))
         needs = f" is marked {report.NEEDS_REVIEW}. {detail}"
         detail = f"#{int(made['number'])}" + (needs if detail else ", for you to check and merge.")
         if note.get("visible"):
@@ -442,6 +447,8 @@ def run_job() -> None:
     if not any((c.get("user") or {}).get("login") == target["app_login"] and told in c["body"] for c in comments):
         text = report.comment(first, detail, run, args.run_url, action == "stop")
         api.call("POST", f"issues/{issue}/comments", {"body": text})
+    if action == "stop":
+        set_output(publication="comment")
     # Last, so a label that fails does not cost the comment.
     if add:
         api.call("POST", f"issues/{issue}/labels", {"labels": add})

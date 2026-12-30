@@ -820,7 +820,7 @@ class Publish(Repo):
         self.assertIn("          BASE_SHA: ${{ needs.line.outputs.base_sha }}\n", job)
         line = (flows / "line.yml").read_text()
         self.assertIn("ASK: ${{ !inputs.dry_run && !inputs.own_settings && '--ask' || '' }}", line)
-        self.assertTrue(line.rstrip().endswith("--dry-run $ASK"))
+        self.assertIn("--dry-run $ASK\n", line)
 
     def test_somebody_elses_branch_is_left_alone(self) -> None:
         there = {"git/ref/heads/factory/issue-7": {"object": {"sha": "c"}}}

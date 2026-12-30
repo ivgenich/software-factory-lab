@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from factory import gate, publish
-from factory.common import load_target, set_output, show, write_json
+from factory.common import load_target, set_output, show, spent, write_json
 
 MAX_LESSONS = 3
 MAX_LESSON = 300
@@ -71,10 +71,9 @@ def lessons_task(run: Path, repo: Path, issue: str) -> str:
 
 
 def said(answer: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    """What it cost, and its answer when it gave one."""
-    cost = {"cost_usd": answer.get("total_cost_usd"), "turns": answer.get("num_turns")}
-    good = not answer.get("is_error", True) and answer.get("subtype") == "success"
-    return cost, answer.get("structured_output") if good else None
+    """What it used, and its answer when it gave one."""
+    used = spent(answer)
+    return used, answer.get("structured_output") if used["ended"] == "success" else None
 
 
 def read_release_note(answer: dict[str, Any]) -> dict[str, Any]:

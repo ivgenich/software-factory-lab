@@ -385,3 +385,73 @@ jobs:
           # Only a real run of factory.yml has a publish job that reads the code. A private target ends here.
           ASK: ${{ !inputs.dry_run && !inputs.own_settings && '--ask' || '' }}
         run: PYTHONPATH=factory python3 -m factory.publish --target "$TARGET" --run run --repo target --run-url "$RUN_URL" --dry-run $ASK
+      # Nothing reads the record to decide anything. When it fails, the run's page says so and all else goes on.
+      - name: The record of this run, before anything is published
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          ISSUE: ${{ inputs.issue }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          NEEDS: ${{ toJSON(needs) }}
+          STOPPED: ${{ needs.check.result != 'success' && 'target_check' || '' }}
+          OUTCOME: ${{ steps.preview.outputs.outcome }}
+          REASONS: ${{ steps.preview.outputs.reasons }}
+          ACTION: ${{ steps.preview.outputs.action }}
+          ASK: ${{ !inputs.dry_run && !inputs.own_settings && '--ask' || '' }}
+        run: PYTHONPATH=factory python3 -m factory.record preview --target "$TARGET" --run run --out record/record.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        with:
+          name: record
+          path: record
+          if-no-files-found: error
+          overwrite: true # "Re-run failed jobs" uploads it again
+
+  # A run that never got to its preview, cancelled or stopped by intake, has only this record.
+  unfinished:
+    needs: [intake, check, classify, triage, build, verify, review, prove, repair, verify-repair, prove-repair, release-note, lessons, preview]
+    if: ${{ cancelled() || needs.intake.result == 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: factory
+          persist-credentials: false
+      - name: The target's own settings
+        if: ${{ inputs.own_settings }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.intake.outputs.base_sha }}
+          path: target
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: "{intake,classify,triage,coder,coder-checked,coder-proof,reviewer,release-note,lessons}"
+          merge-multiple: true
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: "{repair,repair-checked,repair-proof}"
+          merge-multiple: true
+          path: run/repair
+      - name: The record of this run
+        env:
+          ISSUE: ${{ inputs.issue }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          NEEDS: ${{ toJSON(needs) }}
+          STOPPED: ${{ needs.intake.result == 'failure' && 'intake' || 'cancelled' }}
+        run: PYTHONPATH=factory python3 -m factory.record preview --target "$TARGET" --run run --out record/record.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: record
+          path: record
+          if-no-files-found: error
+          overwrite: true
