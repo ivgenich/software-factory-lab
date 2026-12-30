@@ -269,7 +269,7 @@ class Verify(Repo):
         sh(self.repo, "add", ".")
         sh(self.repo, "commit", "-qm", "a test")
         got = self.verified({"ext/calc.py": NEW, "ext/tests/test_calc.py": TEST})
-        self.assertEqual(got["removed_tests"], ["test_calc.py: test_gone"])
+        self.assertEqual(got["removed_tests"], ["test_calc.py: T.test_gone"])
 
     def test_a_failed_check(self) -> None:
         self.target["checks"] = [["false"], ["no-such-program"]]

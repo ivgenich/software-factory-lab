@@ -2,9 +2,10 @@
 
     python -m factory.verify --target NAME --patch FILE --repo DIR --out FILE
 
-The proof: a changed test module fails on the old code, and every one passes on the new code. A test that already failed
-before the patch, with the old code and the old tests, does not count against it. A module whose tests were all skipped
-proves nothing.
+The proof: at least one changed test fails on the old code and passes on the new code, and every changed module passes
+on the new code. A module that could not even be loaded on the old code is accepted as weaker evidence, and the report
+says so: see evidence.py. A test that already failed before the patch, with the old code and the old tests, does not
+count against it. A skipped test proves nothing, nor does one whose result changes between two runs of the new code.
 
 With FACTORY_JAIL=1, as in verify.yml and prove.yml, everything the target runs is shut in: it can write to a copy of
 the checkout and to an empty /tmp with a home folder in it, not to .git, to this script or to its answer, and it has no
@@ -26,18 +27,13 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from factory import gate, jest, mutate
+from factory import evidence, gate, jest, mutate
 from factory.common import git, load_target, set_output, show, stop, write_json
 
 TIMEOUT = 600
 MAX_REPORT = 50_000_000  # bytes
 TAIL = 1500  # how much of a command's output goes to the log
-FAILED = re.compile(r"^(?:FAIL|ERROR): (.+)$", re.MULTILINE)
-
-
-RAN = re.compile(r"^Ran (\d+) tests? in ", re.MULTILINE)
-TEST_NAME = re.compile(r"^\s*(?:async\s+)?def (test\w*)", re.MULTILINE)
-JEST_NAME = re.compile(r"""^\s*(?:it|test)(?:\.\w+)?\(\s*(?P<quote>['"`])(?P<name>.*?)(?P=quote)""", re.MULTILINE)
+FAILED = evidence.FAILED
 
 
 def is_jailed() -> bool:
@@ -116,22 +112,19 @@ def put_back(repo: Path, target: dict[str, Any], known: set[str]) -> None:
             path.unlink(missing_ok=True)
 
 
-def removed_tests(modules: list[str], repo: Path) -> list[str]:
-    """The tests that were in these modules before the change and are not any more."""
-    lost = []
+def rewritten(modules: list[str], repo: Path) -> tuple[list[str], list[dict[str, Any]]]:
+    """The tests that are not in the text of these modules any more, and the ones whose body the change rewrites."""
+    gone, changed = [], []
     for module in modules:
         sides = [git("show", f"{side}:{module}", cwd=repo) for side in ("HEAD", "")]
-        if module.endswith(".py"):
-            names = [set(TEST_NAME.findall(text)) for text in sides]
-        else:
-            names = [{found["name"] for found in JEST_NAME.finditer(text)} for text in sides]
-        lost += [f"{Path(module).name}: {name}" for name in sorted(names[0] - names[1])]
-    return lost
+        for rows, more in zip((gone, changed), evidence.rewritten(module, *sides), strict=True):
+            rows.extend(more)
+    return gone, changed
 
 
 def all_skipped(output: str) -> bool:
     """Whether a module that passed ran no test at all."""
-    count = RAN.findall(output)
+    count = evidence.RAN.findall(output)
     skipped = re.findall(r"skipped=(\d+)", output.rstrip().rsplit("\n", 1)[-1])
     return bool(count) and int(count[-1]) <= int(skipped[0] if skipped else 0)
 
@@ -175,33 +168,31 @@ def is_code(path: str, target: dict[str, Any]) -> bool:
 
 
 def run_tests(
-    modules: list[str],
-    repo: Path,
-    target: dict[str, Any],
-    timeout: float = TIMEOUT,
-    quiet: bool = False,
-    idle: set[str] | None = None,
+    modules: list[str], repo: Path, target: dict[str, Any], timeout: float = TIMEOUT, quiet: bool = False
 ) -> dict[str, set[str] | None]:
-    """The failed tests of each module; empty when it passes, None when it did not run to its end.
+    """The failed tests of each module; empty when it passes, None when it did not run to its end."""
+    return {module: found["failed"] for module, found in run_modules(modules, repo, target, timeout, quiet).items()}
 
-    IDLE collects the modules that passed because every test was skipped.
-    """
+
+def run_modules(
+    modules: list[str], repo: Path, target: dict[str, Any], timeout: float = TIMEOUT, quiet: bool = False
+) -> dict[str, dict[str, Any]]:
+    """Each module's run, as evidence.py describes it, with "idle" when it passed because every test was skipped."""
     with copied(repo) as copy:
-        return run_in(copy, modules, repo, target, timeout, quiet, idle)
+        return run_in(copy, modules, repo, target, timeout, quiet)
+
+
+def named(command: list[str]) -> list[str]:
+    """The command with -v when it is unittest itself, so that it names every test and not only those that fail."""
+    return [*command, "-v"] if "unittest" in command else command
 
 
 def run_in(
-    copy: Path | None,
-    modules: list[str],
-    repo: Path,
-    target: dict[str, Any],
-    timeout: float,
-    quiet: bool,
-    idle: set[str] | None,
-) -> dict[str, set[str] | None]:
-    results: dict[str, set[str] | None] = {}
+    copy: Path | None, modules: list[str], repo: Path, target: dict[str, Any], timeout: float, quiet: bool
+) -> dict[str, dict[str, Any]]:
+    results: dict[str, dict[str, Any]] = {}
     if not build(repo, target, copy):
-        return dict.fromkeys(modules)
+        return {module: evidence.of_unittest(False, "") | {"state": "not_loaded"} for module in modules}
     for module in modules:
         if target.get("test_format") == "jest":
             found, output = jest.run(
@@ -211,16 +202,14 @@ def run_in(
                 lambda command, cwd: run(command, cwd, timeout, copy),
                 lambda name: read_report(name, repo, copy),
             )
-            results[module] = None if "error" in found or not found["ran"] else set(found["failed"])
+            results[module] = jest.as_run(found)
+            found.pop("tests", None)
             if not quiet:
                 show(output[-TAIL:], f"--- {module}: {found}")
             continue
         command = [part.replace("{name}", Path(module).name) for part in target["test_command"]]
-        passed, output = run(command, repo / target["test_cwd"], timeout, copy)
-        ended = output.rstrip().rsplit("\n", 1)[-1].startswith("FAILED (")
-        results[module] = set() if passed else (set(FAILED.findall(output)) or None) if ended else None
-        if idle is not None and passed and all_skipped(output):
-            idle.add(module)
+        passed, output = run(named(command), repo / target["test_cwd"], timeout, copy)
+        results[module] = evidence.of_unittest(passed, output) | {"idle": passed and all_skipped(output)}
         if not quiet:
             show(output[-TAIL:], f"--- {module}: {'pass' if passed else 'fail'}")
     return results
@@ -237,27 +226,27 @@ def run_checks(repo: Path, target: dict[str, Any]) -> Iterator[tuple[str, bool, 
             yield " ".join(command), *run(command, repo, copy=copy)
 
 
-def old_failures(
+def old_runs(
     modules: list[str], files: list[dict[str, Any]], repo: Path, target: dict[str, Any], known: set[str]
-) -> dict[str, Any]:
-    """What fails in these modules without any of the patch. The working tree is put back afterwards."""
+) -> dict[str, dict[str, Any]]:
+    """How these modules do without any of the patch. The working tree is put back afterwards."""
     for file in files:
         if file["status"] == "A":
             (repo / file["path"]).unlink()
     git("restore", "--source=HEAD", "--worktree", "--", ".", cwd=repo)
-    failed = run_tests(modules, repo, target)
+    found = run_modules(modules, repo, target)
     put_back(repo, target, known)
-    return failed
+    return found
 
 
 def prove(
-    module: str, before: set[str] | None, after: set[str] | None, old: set[str], idle: bool = False
+    module: str, before: dict[str, Any], after: dict[str, Any], again: dict[str, Any], old: set[str]
 ) -> dict[str, Any]:
-    known = sorted(after & old) if after else []
-    passes = after is not None and after <= old
-    fails = not idle and (before is None or bool(before - (after or set())))
-    row = {"module": module, "fails_before": fails, "passes_after": passes, "failed_already": known}
-    return row | ({"all_skipped": True} if idle else {})
+    row, failed = evidence.compare(module, before, after, again), after["failed"]
+    row["fails_before"] = row["evidence"] == "failed_before"  # and only then: weaker evidence has its own name
+    row["passes_after"] = failed is not None and failed <= old
+    row["failed_already"] = sorted(failed & old) if failed else []
+    return row | ({"all_skipped": True} if after.get("idle") else {})
 
 
 def strength(tests: list[str], code: list[str], repo: Path, target: dict[str, Any], seconds: float) -> dict[str, Any]:
@@ -287,22 +276,32 @@ def verify(patch: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
             (repo / file["path"]).unlink()
         else:
             git("restore", "--source=HEAD", "--worktree", "--", file["path"], cwd=repo)
-    before = run_tests(tests, repo, target)
+    before = run_modules(tests, repo, target)
     put_back(repo, target, known)
-    start, idle = time.monotonic(), set[str]()
-    after = run_tests(tests, repo, target, idle=idle)
+    start = time.monotonic()
+    after = run_modules(tests, repo, target)
     seconds = time.monotonic() - start
     put_back(repo, target, known)
-    suspects = [f["path"] for f in files if f["path"] in tests and f["status"] == "M" and after[f["path"]]]
-    old = old_failures(suspects, files, repo, target, known) if suspects else {}
-    report["proof"] = [prove(t, before[t], after[t], old.get(t) or set(), t in idle) for t in tests]
-    report["removed_tests"] = removed_tests(
-        [f["path"] for f in files if f["path"] in tests and f["status"] == "M"], repo
-    )
+    again = run_modules(tests, repo, target, quiet=True)
+    put_back(repo, target, known)
+    edited = [f["path"] for f in files if f["path"] in tests and f["status"] == "M"]
+    old = old_runs(edited, files, repo, target, known) if edited else {}
+    report["proof"] = [
+        prove(t, before[t], after[t], again[t], (old[t]["failed"] if t in old else None) or set()) for t in tests
+    ]
+    report["evidence"] = min((p["evidence"] for p in report["proof"]), key=evidence.KINDS.index, default="none")
+    report["removed_tests"], report["changed_tests"] = rewritten(edited, repo)
+    report["skipped_now"] = []
+    for module in edited:
+        gone, skipped = evidence.lost(module, old[module], after[module])
+        report["skipped_now"] += skipped
+        # Jest runs "adds" of the text as "calc adds": such a test is on the list already.
+        listed = tuple(f" {name.partition(': ')[2]}" for name in report["removed_tests"])
+        report["removed_tests"] += [name for name in gone if not name.endswith(listed)]
     for command, passed, output in run_checks(repo, target):
         show(output[-TAIL:], f"--- {command}: {'pass' if passed else 'fail'}")
         report["checks"].append({"command": command, "passed": passed})
-    proven = any(p["fails_before"] for p in report["proof"]) and all(p["passes_after"] for p in report["proof"])
+    proven = report["evidence"] != "none" and all(p["passes_after"] for p in report["proof"])
     report["ok"] = proven and all(c["passed"] for c in report["checks"])
     if report["ok"]:
         put_back(repo, target, known)

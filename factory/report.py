@@ -54,6 +54,54 @@ def passes(proof: dict[str, Any]) -> str:
     return "NO" if not proof["passes_after"] else f"yes, except {already} that failed before too" if already else "yes"
 
 
+def failed_before(proof: dict[str, Any]) -> str:
+    """How a module did on the old code. Files from before "evidence" existed only have a yes or no."""
+    if proof["fails_before"]:
+        return "yes"
+    weaker = {"not_loaded_before": "it could not be loaded there", "not_finished_before": "it did not finish there"}
+    return weaker.get(proof.get("evidence", ""), "NO")
+
+
+def names(tests: list[str], limit: int = 5) -> str:
+    more = f" and {len(tests) - limit} more" if len(tests) > limit else ""
+    return ", ".join(code(test) for test in tests[:limit]) + more
+
+
+WEAKER = {
+    "not_loaded_before": "The new tests could not be loaded or set up on the old code. That is normal when they use "
+    "something this change adds, but it does not show that a behaviour was wrong before.",
+    "not_finished_before": "The new tests did not run to their end on the old code, so none of them is known to fail "
+    "there.",
+}
+
+
+def evidence(verify: dict[str, Any]) -> list[str]:
+    """What the proof rests on, and what happened to the tests that were there before."""
+    kind, proof, rows = verify.get("evidence"), verify["proof"], []
+    if kind == "failed_before":
+        tests = [test for p in proof for test in p["proven_by"]]
+        rows.append(
+            f"Failed on the old code and pass now: {names(tests)}. This shows that these tests notice the change, not "
+            "that the whole issue is solved."
+        )
+    elif kind in WEAKER:
+        rows.append(f"**WEAKER EVIDENCE: no test ran and failed on the old code.** {WEAKER[kind]}")
+    fewer, other = [], []
+    for row in verify.get("changed_tests", []):
+        then, now = row["assertions_before"], row["assertions_now"]
+        (fewer if now < then else other).append(f"{row['test']} ({then} to {now})" if now < then else row["test"])
+    for words, tests in (
+        ("UNSTABLE, two runs of the new code differ", [test for p in proof for test in p.get("unstable", [])]),
+        ("Tests this change removes or renames", verify.get("removed_tests", [])),
+        ("Old tests that ran before and are SKIPPED now", verify.get("skipped_now", [])),
+        ("Old tests with fewer assertions now, by their text", fewer),
+        ("Other old tests whose body changed", other),
+    ):
+        if tests:
+            rows.append(f"{words}: {names(tests)}.")
+    return [line for row in rows for line in (row, "")]
+
+
 def code(text: Any, limit: int = 200) -> str:
     """Text from the change as code: nothing in it is HTML, a link or a mention."""
     value = " ".join(visible(str(text)).split()).replace("`", "'").replace("|", "\\|")
@@ -172,9 +220,8 @@ def pr_body(
     after: dict[str, Any] | None = None,
 ) -> str:
     asked = [f"| {line(r['requirement'])} | {line(r['test']) or 'no test'} |" for r in result.get("requirements", [])]
-    proof = [f"| {code(p['module'])} | {'yes' if p['fails_before'] else 'NO'} | {passes(p)} |" for p in verify["proof"]]
+    proof = [f"| {code(p['module'])} | {failed_before(p)} | {passes(p)} |" for p in verify["proof"]]
     checks = [f"- {'passed' if c['passed'] else 'FAILED'}: {code(c['command'])}" for c in verify["checks"]]
-    lost = verify.get("removed_tests", [])
     needs = needs_review(review, repaired)
     return "\n".join(
         [
@@ -206,7 +253,7 @@ def pr_body(
             "",
             *checks,
             "",
-            *(["Tests this change removes or renames: " + ", ".join(code(name) for name in lost), ""] if lost else []),
+            *evidence(verify),
             "## Would the tests notice a mistake?",
             "",
             *strength(verify.get("strength", {})),

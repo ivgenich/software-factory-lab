@@ -13,6 +13,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+NOT_LOADED = "it could not be loaded"
+
 
 def package(module: str, repo: Path) -> Path:
     for folder in (repo / module).parents:
@@ -22,7 +24,7 @@ def package(module: str, repo: Path) -> Path:
 
 
 def outcome(report: dict[str, Any]) -> dict[str, Any]:
-    """{ran, failed, passed} of one module, or {error} when it did not run as a test module."""
+    """{ran, failed, passed, tests} of one module, or {error} when it did not run as a test module."""
     suites = report.get("testResults") or []
     if len(suites) != 1:
         return {"error": "it did not run to its end"}
@@ -31,13 +33,35 @@ def outcome(report: dict[str, Any]) -> dict[str, Any]:
     if suites[0]["status"] == "failed" and not failed:
         # Jest calls a module without a test failed, too.
         empty = "must contain at least one test" in suites[0].get("message", "")
-        return {"ran": 0, "failed": [], "passed": 0} if empty else {"error": "it could not be loaded"}
+        return {"ran": 0, "failed": [], "passed": 0} if empty else {"error": NOT_LOADED}
     passed = sum(test["status"] == "passed" for test in tests)
     return {
         "ran": passed + sum(test["status"] == "failed" for test in tests),
         "failed": sorted(failed),
         "passed": passed,
+        "tests": states(tests),
     }
+
+
+def states(tests: list[dict[str, Any]]) -> dict[str, str]:
+    """The state of each test by its full name. Of two with one name the worse counts."""
+    found: dict[str, str] = {}
+    for test in tests:
+        state = test["status"] if test["status"] in ("passed", "failed") else "skipped"
+        found[test["fullName"]] = min(
+            state, found.get(test["fullName"], state), key=("failed", "skipped", "passed").index
+        )
+    return found
+
+
+def as_run(found: dict[str, Any]) -> dict[str, Any]:
+    """An outcome in the form of evidence.py."""
+    error = found.get("error")
+    state = (
+        ("not_loaded" if error == NOT_LOADED else "not_finished") if error else "ran" if found["ran"] else "no_tests"
+    )
+    failed = set(found["failed"]) if state == "ran" else None
+    return {"state": state, "failed": failed, "tests": found.get("tests", {}), "groups": [], "unnamed": 0, "hidden": 0}
 
 
 def run(
