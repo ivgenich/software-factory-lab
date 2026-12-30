@@ -148,7 +148,11 @@ class Jail(Repo):
             for script in (f"echo '#' >>{home}", "echo x >.git/config", "ls /run/*"):
                 with self.subTest(script):
                     self.assertFalse(verify.run(["sh", "-c", script], self.repo)[0])
-            self.assertTrue(verify.run(["sh", "-c", "echo x >made && echo x >$0", str(outside)], self.repo / "ext")[0])
+            self.assertTrue(
+                verify.run(
+                    ["sh", "-c", "echo x >made && echo x >~/made && echo x >$0", str(outside)], self.repo / "ext"
+                )[0]
+            )
             self.assertIn("not installed", verify.run(["no-such-program"], self.repo)[1])
         self.assertFalse(outside.exists())
 

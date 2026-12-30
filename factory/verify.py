@@ -7,7 +7,7 @@ before the patch, with the old code and the old tests, does not count against it
 proves nothing.
 
 With FACTORY_JAIL=1, as in verify.yml and prove.yml, everything the target runs is shut in: it can write to the checkout
-and to an empty /tmp, not to .git, to this script or to its answer, and it has no network.
+and to an empty /tmp with a home folder in it, not to .git, to this script or to its answer, and it has no network.
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ def jailed(command: list[str], cwd: Path) -> list[str]:
     shut += ["--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run", "--bind", str(root), str(root)]
     if (root / ".git").exists():
         shut += ["--ro-bind", str(root / ".git"), str(root / ".git")]
+    shut += ["--dir", "/tmp/home", "--setenv", "HOME", "/tmp/home"]  # tests may write to a home folder
     return [*shut, "--chdir", str(here), "--", *command]
 
 
