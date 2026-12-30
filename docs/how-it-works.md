@@ -85,10 +85,10 @@ Do not read an approval as proof. The reviewer caught 10 of 10 mistakes that we 
 
 | classifier | triage | coder | reviewer | repair | release note | lessons |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2 % | 10 % | 35 % | 30 % | 13 % | 5 % | 5 % |
+| 2 % | 10 % | 45 % | 20 % | 13 % | 5 % | 5 % |
 
-- The coder also gets what the classifier and triage left of their shares, and the repair what all four before it left. An agent
-  whose cost is not known counts as having spent its whole share.
+- The coder also gets what the classifier and triage left of their shares, the reviewer what those three left, and the repair what all
+  four before it left. An agent whose cost is not known counts as having spent its whole share.
 - With less than about $3 the reviewer can run out before it answers. The run then ends in REVIEW_FAILED, without a pull request.
 - The budget is Claude Code's own estimate, so a bill can go a little past it. Set a spend limit on the key.
 - `MAX_TURNS` (120) in `agent/run.sh` and 45 minutes for each agent are further brakes.
