@@ -147,6 +147,20 @@ class Collect(Repo):
         self.assertIn("status=\n", text)
 
 
+class NoJail(Repo):
+    def test_a_jail_that_is_missing_or_not_chosen_stops_the_checks(self) -> None:
+        with mock.patch.dict("os.environ"), contextlib.redirect_stdout(io.StringIO()):
+            for value in (None, "", "true"):
+                with self.subTest(value), self.assertRaises(SystemExit):
+                    verify.os.environ.pop("FACTORY_JAIL", None)
+                    if value is not None:
+                        verify.os.environ["FACTORY_JAIL"] = value
+                    verify.check_jail(self.repo)
+            verify.os.environ["FACTORY_JAIL"] = "1"
+            with mock.patch("factory.verify.run", return_value=(False, "no")), self.assertRaises(SystemExit):
+                verify.check_jail(self.repo)
+
+
 @unittest.skipUnless(JAIL, "bubblewrap does not run here")
 class Jail(Repo):
     def test_a_test_cannot_reach_its_judge(self) -> None:
@@ -162,6 +176,70 @@ class Jail(Repo):
             )
             self.assertIn("not installed", verify.run(["no-such-program"], self.repo)[1])
         self.assertFalse(outside.exists())
+
+    def test_a_link_to_a_file_outside_is_not_written_through(self) -> None:
+        """The first way out: mutate.py wrote its breaks to a file that a test had replaced by a link."""
+        victim = self.tmp / "victim"
+        victim.write_text("original")
+        plant = f"        import os\n        os.unlink('calc.py')\n        os.symlink({str(victim)!r}, 'calc.py')\n"
+        with mock.patch.dict("os.environ", {"FACTORY_JAIL": "1"}):
+            report = self.verified({"ext/calc.py": NEW, "ext/tests/test_calc.py": TEST + plant})
+        self.assertGreater(report["strength"]["tried"], 0)
+        self.assertEqual(victim.read_text(), "original")
+        self.assertFalse((self.repo / "ext/calc.py").is_symlink())
+
+    def test_a_folder_that_became_a_link_is_not_opened(self) -> None:
+        """The second way out: the working folder of the next command, replaced by a link, became writable."""
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        swap = f"mv ../ext ../old && ln -s {outside} ../ext"
+        with mock.patch.dict("os.environ", {"FACTORY_JAIL": "1"}):
+            for together in (True, False):
+                with self.subTest(together=together), verify.copied(self.repo) as copy:
+                    shared = copy if together else None
+                    self.assertTrue(verify.run(["sh", "-c", swap], self.repo / "ext", copy=shared)[0])
+                    done, _ = verify.run(["sh", "-c", "echo x >escaped"], self.repo / "ext", copy=shared)
+                    self.assertEqual(done, not together)  # alone, it runs in a new copy and writes there
+                    self.assertEqual(list(outside.iterdir()), [])
+        self.assertFalse((self.repo / "ext").is_symlink())
+
+    def test_nothing_a_command_writes_reaches_the_checkout(self) -> None:
+        victim = self.tmp / "victim"
+        victim.write_text("original")
+        script = (
+            f"echo x >calc.py; mkdir -p ../.github && echo x >../.github/a; echo x >{victim}; echo x >../.git/config"
+        )
+        config = (self.repo / ".git/config").read_text()
+        with mock.patch.dict("os.environ", {"FACTORY_JAIL": "1"}):
+            verify.run(["sh", "-c", script], self.repo / "ext")
+        self.assertEqual(sh(self.repo, "status", "--porcelain", "--ignored"), "")
+        self.assertEqual((self.repo / ".git/config").read_text(), config)
+        self.assertEqual(victim.read_text(), "original")
+
+    def test_a_report_that_is_a_link_or_a_pipe_is_no_report(self) -> None:
+        (self.tmp / "secret").write_text("{}")
+        with mock.patch.dict("os.environ", {"FACTORY_JAIL": "1"}), verify.copied(self.repo) as copy:
+            script = f"echo '{{}}' >good; ln -s {self.tmp}/secret link; mkfifo pipe"
+            verify.run(["sh", "-c", script], self.repo, copy=copy)
+            self.assertEqual(verify.read_report("good", self.repo, copy), "{}\n")
+            for name in ("link", "pipe", "missing"):
+                with self.subTest(name), self.assertRaises(OSError):
+                    verify.read_report(name, self.repo, copy)
+
+    def test_no_copy_means_no_run(self) -> None:
+        real = subprocess.run
+
+        def full(command: list[str], **options: object) -> object:
+            if command[0] == "cp":
+                raise subprocess.CalledProcessError(1, command)
+            return real(command, **options)
+
+        with (
+            mock.patch.dict("os.environ", {"FACTORY_JAIL": "1"}),
+            mock.patch("factory.verify.subprocess.run", full),
+            self.assertRaises(subprocess.CalledProcessError),
+        ):
+            verify.run(["true"], self.repo)
 
     def test_the_proof_works_inside(self) -> None:
         with mock.patch.dict("os.environ", {"FACTORY_JAIL": "1"}):

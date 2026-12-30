@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from test_factory import Repo, sh  # noqa: E402
 from test_review import FOUND  # noqa: E402
+from test_targets import JAIL  # noqa: E402
 
 from factory import jest, prove, report, verify  # noqa: E402
 from factory.common import load_target, wrong_settings  # noqa: E402
@@ -78,6 +79,20 @@ class JestTarget(Repo):
         self.assertTrue(found["ok"], found)
         self.assertEqual(found["proof"][0]["module"], SPEC)
         self.assertIn("only knows Python", report.strength(found["strength"])[0])
+
+    @unittest.skipUnless(JAIL, "bubblewrap does not run here")
+    def test_the_proof_inside_the_jail_with_a_build(self) -> None:
+        """The report and what a build wrote stay in the copy: the module, the checks and nothing else see them."""
+        self.commit({"jest.py": JEST, ".gitignore": "built\n"})
+        self.target["test_command"][1] = str(self.repo / "jest.py")
+        self.target["test_build"] = [["sh", "-c", "cp services/one/src/calc.ts built"]]
+        self.target["checks"] = [["grep", "-q", "a + b", "built"]]
+        with mock.patch.dict("os.environ", {"FACTORY_JAIL": "1"}):
+            found = self.verified({CODE: NEW, SPEC: "add(1, 2) == 3\n"})
+            self.assertTrue(found["ok"], found)
+            sh(self.repo, "reset", "-q", "--hard")
+            self.assertEqual(self.proved("add(0, 0) == 0\nadd(2, 2) == 4\n", HALF)["state"], "shown")
+        self.assertEqual(list(self.repo.glob("built")) + list(self.repo.glob(".factory-report-*")), [])
 
     def test_no_proof_and_a_wrong_change(self) -> None:
         self.assertFalse(self.verified({CODE: NEW, SPEC: "add(0, 0) == 0\n"})["ok"])

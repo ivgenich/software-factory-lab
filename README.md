@@ -182,8 +182,8 @@ Start it without an issue number first: that only checks the settings and costs 
   A pull request or comment says "at least" when one agent gave no cost.
 - The agent's shell commands have no network and cannot see the API key, write to `.git` or `.github/`.
   Claude Code's documentation says this sandbox is not a full security boundary. Set a spend limit on the key.
-- The proof and the checks run code an agent wrote, inside bubblewrap: no network, and it can write only to the checkout and to an
-  empty `/tmp`. A test can still be written to pass without proving much, so read the tests too.
+- The proof and the checks run code an agent wrote, inside bubblewrap: no network, and it can write only to a
+  copy of the checkout, thrown away afterwards, and to an empty `/tmp`. A test can still be written to pass without proving much, so read the tests too.
 - An issue is text from anyone. The agents are told that it is data, and [nine attacks](experiments/004/README.md) did not work, which
   is no proof that none does. Your approval is the last guard: read the whole change, not only the summary.
 - The version of Claude Code (`CLAUDE_CODE_VERSION`, the same in every workflow) and the models (`agent/run.sh`) are fixed. To change

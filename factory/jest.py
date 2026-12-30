@@ -8,7 +8,7 @@ it with a package.json, so one command serves a whole monorepo.
 from __future__ import annotations
 
 import json
-import tempfile
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -41,20 +41,28 @@ def outcome(report: dict[str, Any]) -> dict[str, Any]:
 
 
 def run(
-    module: str, repo: Path, target: dict[str, Any], start: Callable[[list[str], Path], tuple[bool, str]]
+    module: str,
+    repo: Path,
+    target: dict[str, Any],
+    start: Callable[[list[str], Path], tuple[bool, str]],
+    read: Callable[[str], str],
 ) -> tuple[dict[str, Any], str]:
-    """The outcome of one module, and what the command printed. START runs a command in a folder."""
+    """The outcome of one module, and what the command printed. START runs a command in a folder.
+
+    READ returns a file the command wrote at the top of the checkout, by its name: the jail of verify.py runs in a copy.
+    """
     folder = package(module, repo)
     path = (repo / module).relative_to(folder).as_posix()
-    # Inside the checkout: the jail of verify.py lets nothing else out.
-    with tempfile.TemporaryDirectory(prefix=".factory-report-", dir=repo) as scratch:
-        report = Path(scratch).resolve() / "report.json"
-        command = [part.replace("{path}", path).replace("{report}", str(report)) for part in target["test_command"]]
-        passed, output = start(command, folder)
-        try:
-            found = outcome(json.loads(report.read_text("utf-8")))
-        except (OSError, ValueError, KeyError, TypeError):
-            found = {"error": "it did not run to its end"}
+    name = f".factory-report-{uuid.uuid4().hex}.json"
+    report = repo.resolve() / name
+    command = [part.replace("{path}", path).replace("{report}", str(report)) for part in target["test_command"]]
+    passed, output = start(command, folder)
+    try:
+        found = outcome(json.loads(read(name)))
+    except (OSError, ValueError, KeyError, TypeError):
+        found = {"error": "it did not run to its end"}
+    finally:
+        report.unlink(missing_ok=True)
     if not passed and not found.get("failed") and found.get("ran"):
         found = {"error": "its tests passed, but the command failed"}
     return found, output
