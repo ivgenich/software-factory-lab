@@ -1,9 +1,12 @@
 # Experiment 11: does a stricter reviewer find more old bugs?
 
-Status: prepared, not run. It costs money, so it waits for the owner's yes.
+Status: done, 30 December 2026.
+
+**No. Both reviewers found a later bug in 2 of 6 changes.** The stricter one blocked 3 more changes, each for another problem that its test
+shows. The rule set before the run counts only the later bugs, so the stricter definition is out again. The list of breaks stays.
 
 In [experiment 9](../009/README.md) the reviewer found 3 of 13 bugs that were repaired later. In 3 more it saw the bug, but called it
-outside the issue and wrote only a note. Since then it has changed in three ways:
+outside the issue and wrote only a note. For this experiment it changed in three ways:
 
 - **What blocks.** Wrong behaviour in code that the change adds or rewrites blocks, also for an input the issue does not name.
 - **What it tries.** For each function it goes through kinds of input that authors forget.
@@ -31,6 +34,47 @@ candidates for it. On Claude's machine, half of them took less than a minute and
 
 So the list says where tests are weak. It is not expected to find many bugs, as experiment 7 already said. Most of any gain should come
 from the new definition of what blocks.
+
+## Results
+
+[Run 52778966450](https://github.com/ivgenich/software-factory-lab/actions/runs/52778966450) for cases 1 to 5 and
+[run 52788112678](https://github.com/ivgenich/software-factory-lab/actions/runs/52788112678) for case 6, because the first run's stop had
+refused it. Together $9.73.
+
+| Case | The bug that was found later | Old reviewer | New reviewer |
+| --- | --- | --- | --- |
+| 1 | best efforts join reps across the recovery; a flat session loses its ascent of 0 m | no | no |
+| 2 | a week partly older than the 90 days kept shows check-ins as not made | no | no |
+| 3 | an export made while another account is signed in names the wrong account | no | no |
+| 4 | laps that answer too late fail for good (one of three later bugs) | **yes**, by its test | **yes**, by its test |
+| 5 | every start over stdio gets the text for a local install | **yes**, by its test | **yes**, by its test |
+| 6 | a file read past its time is marked as nothing to store | seen, only a remark | seen, only a remark |
+
+| | Old, predicted | Old | New, predicted | New |
+| --- | --- | --- | --- | --- |
+| Changes where it finds a later bug | 1 or 2 of 6 | 2 | 3 of 6 | 2 |
+| Changes where it names one only in a note | 1 | 1 | 0 | 1 |
+| Changes it rejects | | 2 | | 5 |
+| Blocking findings that are not a real problem | 0 | 0 | 1 | 0 |
+| Cost | $3.20 | $4.66 | $3.80 | $5.06 |
+
+- **The 3 extra rejections were for real problems**, none of them the bug that was repaired later. The old reviewer named all three as well,
+  as remarks. Claude judged this by reading, and knew which reviewer had written what.
+- **The list of breaks led to two remarks** about lines that no test checks, and to no blocking finding.
+- **In 4 of the 12 reviews the sandbox refused to let the reviewer write a test file.** In case 6 it did so to both reviewers, and both
+  then left the right bug as a remark because they could not run it. We have not looked for the cause yet.
+
+Some problems that the reviewers named are still in the target today. The owner gets them in private, and the reviews are only encrypted
+in the logs.
+
+## What we do with it
+
+Rule 2 of [prediction.md](prediction.md) applies: the new one found a later bug in no more changes than the old one.
+
+- The new definition of `blocking` and the kinds of input to try are out again. `reviewer-new.md` keeps the text that was measured.
+- The list of breaks stays, since it led to findings, though only remarks. That is a generous reading of the rule. It is made without AI.
+- The rule did not foresee real problems that nobody had repaired yet. By that count the stricter reviewer did better, 3 against 0. We
+  saw this after the run, so it is a reason for another measurement and not for changing the rule.
 
 ## Limits, known before the run
 

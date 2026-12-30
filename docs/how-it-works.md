@@ -73,8 +73,8 @@ says NOT_FINISHED on its page. One that `intake` stopped or somebody cancelled h
 When the reviewer blocked a change, the draft pull request says NEEDS_REVIEW in its title and at the top. Either it holds the repair,
 which was not reviewed again, or, when no repair passed, it holds the first change with the open problems listed.
 
-The reviewer also blocks wrong behaviour that the issue does not name, when it is in code the change adds or rewrites. Whether that finds
-more is [not measured yet](../experiments/011/README.md).
+Wrong behaviour that the issue does not name stays a remark, unless it worked before. A reviewer that blocks it too found no more of the
+bugs that were repaired later, so by the rule set before it [stays out](../experiments/011/README.md).
 
 A review that ran out of time or budget, or gave no usable answer, ends in REVIEW_FAILED. Its job is red, nothing is published, and the
 change and the reason stay on the run's page. "Re-run failed jobs" is there to start the review again.

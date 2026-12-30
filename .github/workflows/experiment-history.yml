@@ -106,9 +106,10 @@ jobs:
         run: |
           PYTHONPATH=factory python3 -m factory.history_experiment prepare --experiment "$EXPERIMENT" --case "$CASE" \
             --repo target --fix fix --out task.md
-          if [ "$ARM" = old ]; then
-            cp "factory/experiments/$EXPERIMENT/reviewer-old.md" factory/agent/reviewer.md
-          else
+          if [ -f "factory/experiments/$EXPERIMENT/reviewer-$ARM.md" ]; then
+            cp "factory/experiments/$EXPERIMENT/reviewer-$ARM.md" factory/agent/reviewer.md
+          fi
+          if [ "$ARM" != old ]; then
             PYTHONPATH=factory python3 -m factory.gaps --target "$TARGET" --repo target --task task.md
           fi
           cp "factory/experiments/$EXPERIMENT/results.pem" results.pem

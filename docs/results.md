@@ -25,6 +25,7 @@ where there was one, and its own README with the full result. The numbers here c
 | [8](#8-can-the-reviewer-show-each-problem-and-does-the-repair-help) | Does a repair round help? | 9 of 10 wrong changes became right | $11.76 and $2.67 |
 | [9](#9-would-the-reviewer-have-seen-the-bugs-that-were-found-later) | Does the reviewer find real old bugs? | 3 of 13 | $6.90 |
 | [10](#10-what-happens-with-vague-issues) | What happens with vague issues? | 9 of 10 right fixes, through the whole line | $22.59 |
+| [11](#11-does-a-stricter-reviewer-find-more-old-bugs) | Does a stricter reviewer find more old bugs? | No: 2 of 6, as before. It blocked 3 more real problems | $9.73 |
 
 ## 1. Is the factory better than one agent?
 
@@ -190,6 +191,19 @@ a field. It is the first experiment with the coder, the checks, the reviewer, it
 
 **Limit:** ten hand-picked bugs of one repository, one run each. With 9 of 10 the real share could be anywhere from about 55 % to almost
 100 %. Claude wrote the issues, after reading the real fixes, and the hidden tests.
+
+## 11. Does a stricter reviewer find more old bugs?
+
+[Experiment 11](../experiments/011/README.md). Six other old changes, each reviewed once by the reviewer of experiment 9 and once by one
+that also blocks wrong behaviour the issue does not name, and that sees which changed lines no test checks.
+
+- **Each found the later bug in 2 of 6 changes.** The prediction was 1 or 2 for the old one and 3 for the new one.
+- The new one rejected 3 more changes, each for another problem that its test shows and that Claude judged to be real.
+- The rule set before the run counts only the later bugs. So the stricter definition is out again, and the list of unchecked lines stays.
+- In 4 of the 12 reviews the sandbox refused to let the reviewer write a test. In one change both reviewers saw the right bug and left it
+  as a remark for that reason.
+
+**Limit:** six changes and one review each show only a large difference.
 
 ## Runs on a private TypeScript repository
 
