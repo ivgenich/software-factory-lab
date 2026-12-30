@@ -164,9 +164,13 @@ tried in the jail, and no real target uses them yet.
 
 ## Start by label, and again after an answer
 
-This is off. When the repository variable `FACTORY_AUTOSTART` is `on`, `watch.yml` looks about every 15 minutes. It starts a real run
-for each open issue that has the label `factory`, and for each one where the owner answered a run that stopped: at most $3 a run and
-5 runs in 24 hours, with the ones you started by hand. The publish job still needs your approval with the code.
+Both are off in a new copy, and each has its own repository variable:
+
+- `FACTORY_AUTOSTART` = `on`: `watch.yml` starts a real run for each open issue that has the label `factory`.
+- `FACTORY_RERUN` = `on`, beside the first one: also for each issue where the owner answered a run that stopped.
+
+A run may spend at most $5, and there are at most 5 runs in 24 hours, with the ones you started by hand. The publish job still needs
+your approval with the code.
 
 - The label and the answer count only when the owner of the target gave them, the label after the issue was opened. An issue form
   or an app cannot.
@@ -176,8 +180,9 @@ for each open issue that has the label `factory`, and for each one where the own
 - One label or answer is one run. Take the label off and set it again for another one.
 - A run that `intake` or `check` stopped has still used up the label. Set it again.
 - The label `no-factory` keeps an issue out of all this.
-- GitHub starts scheduled workflows when it has room, sometimes hours late, and turns them off after 60 days without activity in a
-  public repository. Then a label does nothing: turn `Watch` on again in the Actions tab, or start `Factory` by hand.
+- `watch.yml` asks GitHub for a look every 15 minutes, but GitHub starts scheduled workflows when it has room: in this repository only
+  3 times in the first 23 hours. So a run can start hours after the label. In a public repository GitHub also turns schedules off after
+  60 days without activity. Then a label does nothing: turn `Watch` on again in the Actions tab, or start `Factory` by hand.
 - Known gap: a text changed between this check and `intake`, usually seconds, is not noticed. The run's page shows the text the agents
   got, and your approval of the result is the last guard.
 

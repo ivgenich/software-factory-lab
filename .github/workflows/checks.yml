@@ -33,7 +33,7 @@ jobs:
           ruff format --check --no-cache .
       - name: The jail, for the tests that try to leave it
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+          sudo apt-get install -y -qq bubblewrap || { sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap; }
           # Ubuntu 24.04 stops bubblewrap unless this is off
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           bwrap --unshare-all --ro-bind / / true
@@ -75,7 +75,7 @@ jobs:
       - run: PYTHONPATH=factory python -m factory.setup_target --target coach-mcp-for-garmin --repo target
       - name: The jail for the code an agent wrote
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+          sudo apt-get install -y -qq bubblewrap || { sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap; }
           # Ubuntu 24.04 stops bubblewrap unless this is off
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Fails before the real fix, passes after it
@@ -118,7 +118,7 @@ jobs:
       - run: PYTHONPATH=factory python -m factory.setup_target --target coach-mcp-for-garmin --repo target
       - name: The jail for the code an agent wrote
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+          sudo apt-get install -y -qq bubblewrap || { sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap; }
           # Ubuntu 24.04 stops bubblewrap unless this is off
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Fails before the real fix, passes after it
