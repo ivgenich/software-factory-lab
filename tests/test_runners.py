@@ -135,6 +135,19 @@ class Pytest(unittest.TestCase):
         self.assertEqual(found["failed_already"], ["m.py: test_a (its set-up)"])
 
 
+class Jest(unittest.TestCase):
+    def test_a_hook_that_fails_beside_a_test_that_failed_before(self) -> None:
+        """Jest 30.5.2 says so only in the message of the module: every test of this one but "e bad" passed."""
+        rows = [{"fullName": n, "status": s} for n, s in (("d a", "passed"), ("e bad", "failed"), ("ok", "passed"))]
+        test = "  ● e › bad\n\n    expect(received).toBe(expected)\n\n    Expected: 2\n    Received: 1"
+        for message, broken in ((test, []), (f"{test}\n\n\n  ● Test suite failed to run\n\n    up\n", [jest.HOOKS])):
+            with self.subTest(broken=broken):
+                module = {"status": "failed", "message": message, "assertionResults": rows}
+                run = jest.as_run(jest.outcome({"testResults": [module]}))
+                self.assertEqual(run["failed"], {"e bad", *broken})
+                self.assertEqual(run["state"], "not_loaded" if broken else "ran")
+
+
 class Settings(unittest.TestCase):
     def test_what_a_target_with_pytest_has_to_say(self) -> None:
         good = json.loads((common.ROOT / "docs/target-template.json").read_text())

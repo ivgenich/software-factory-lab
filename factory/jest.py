@@ -10,6 +10,7 @@ pytest runs the same way, but in "test_cwd": junit.py reads its report.
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -17,6 +18,8 @@ from typing import Any
 
 from factory import junit
 from factory.junit import NOT_ENDED, NOT_LOADED
+
+HOOKS = "beforeAll or afterAll"  # as the name of what failed: Jest says that one did, not which one
 
 
 def used(target: dict[str, Any]) -> bool:
@@ -32,7 +35,7 @@ def package(module: str, repo: Path) -> Path:
 
 
 def outcome(report: dict[str, Any]) -> dict[str, Any]:
-    """{ran, failed, passed, tests} of one module, or {error} when it did not run as a test module."""
+    """{ran, failed, passed, tests, broken} of one module, or {error} when it did not run as a test module."""
     suites = report.get("testResults") or []
     if len(suites) != 1:
         return {"error": NOT_ENDED}
@@ -42,12 +45,15 @@ def outcome(report: dict[str, Any]) -> dict[str, Any]:
         # Jest calls a module without a test failed, too.
         empty = "must contain at least one test" in suites[0].get("message", "")
         return {"ran": 0, "failed": [], "passed": 0} if empty else {"error": NOT_LOADED}
+    # Beside a failed test this heading stands for a hook, and no test says that it failed.
+    hook = failed and re.search(r"^\s*● Test suite failed to run$", suites[0].get("message", ""), re.MULTILINE)
     passed = sum(test["status"] == "passed" for test in tests)
     return {
         "ran": passed + sum(test["status"] == "failed" for test in tests),
         "failed": sorted(failed),
         "passed": passed,
         "tests": states(tests),
+        "broken": [HOOKS] if hook else [],
     }
 
 

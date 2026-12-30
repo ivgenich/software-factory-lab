@@ -188,6 +188,7 @@ Start it without an issue number first: that only checks the settings and costs 
 - `node` installs that version of Node.js, next to Python.
 - `test_format: "jest"` reads Jest's own report. `test_command` then holds `{report}` and `{path}`, and runs in the package of the
   test, so a monorepo works. `review_test_name` is the file name of the reviewer's tests; they go beside the first test the change touches.
+  Tested with Jest 30.5.2: `["npx", "jest", "--json", "--outputFile={report}", "--runTestsByPath", "{path}"]`.
 - `test_format: "pytest"` reads the JUnit report of pytest. `test_command` is then
   `["python", "-B", "-m", "pytest", "--junitxml={report}", "{path}"]`, run in `test_cwd`, and `review_test_name` something like
   `test_review_finding_{number}.py`; `setup` has to install pytest and the plugins your tests use. Tested with pytest 9.2.0. When only
