@@ -17,6 +17,8 @@ tests, and the target's packages are all treated as text and code from outside.
 - **no capabilities** (`--cap-drop ALL`);
 - **a throwaway copy of the checkout**. It can write to that copy, but not to its `.git`, and to an empty `/tmp`. The rest of the machine
   is mounted read-only, and `/run` is empty. The script that judges the change works in the real checkout, which this code cannot write to;
+- that copy is a layer on top of the checkout where the machine can mount one (overlayfs), and a full copy where it cannot. The layer is
+  mounted by a fixed command before the jail starts, for one command at a time, and the kernel never writes to what is below it;
 - of what it leaves behind, only a report is read back, and only when it is a plain file of limited size;
 - a command that prints without end is stopped, and so is one that reaches its time limit.
 

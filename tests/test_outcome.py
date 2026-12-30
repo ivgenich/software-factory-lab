@@ -130,7 +130,9 @@ class Stopped(Repo):
         self.target["checks"] = [["false"], ["no-such-program"], ["sleep", "9"], ["echo", "no-such is not installed"]]
         run = verify.run
 
-        def quick(command: list[str], cwd: Path, timeout: float = 600, copy: Path | None = None) -> tuple[bool, str]:
+        def quick(
+            command: list[str], cwd: Path, timeout: float = 600, copy: verify.Copy | None = None
+        ) -> tuple[bool, str]:
             return run(command, cwd, 1 if command[0] == "sleep" else timeout, copy)
 
         with mock.patch.object(verify, "run", quick):

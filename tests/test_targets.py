@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -431,6 +432,7 @@ class Jail(Repo):
 
         with (
             mock.patch.dict("os.environ", {"FACTORY_JAIL": "1"}),
+            mock.patch.object(verify, "layer", return_value=None),
             mock.patch("factory.verify.subprocess.run", full),
             self.assertRaises(subprocess.CalledProcessError),
         ):
@@ -439,6 +441,83 @@ class Jail(Repo):
     def test_the_proof_works_inside(self) -> None:
         with mock.patch.dict("os.environ", {"FACTORY_JAIL": "1"}):
             self.assertTrue(self.verified({"ext/calc.py": NEW, "ext/tests/test_calc.py": TEST})["ok"])
+
+    def test_who_a_command_is(self) -> None:
+        """The user of this job, without a capability, also when a layer was mounted first."""
+        script = "id -u; grep -E '^Cap(Prm|Eff|Bnd|Amb)' /proc/self/status; umount . 2>/dev/null && echo unmounted"
+        with mock.patch.dict("os.environ", {"FACTORY_JAIL": "1"}):
+            _, said = verify.run(["sh", "-c", script], self.repo)
+        user, *rows = said.splitlines()
+        self.assertEqual(user, str(os.getuid()))
+        self.assertEqual({row.split()[1] for row in rows}, {"0" * 16})
+        self.assertEqual(len(rows), 4)
+
+
+class FullCopyJail(Jail):
+    """The same without layers: some machines cannot mount one."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        off = mock.patch.object(verify, "layer", return_value=None)
+        off.start()
+        self.addCleanup(off.stop)
+
+
+@unittest.skipUnless(JAIL, "bubblewrap does not run here")
+class Layer(Repo):
+    def setUp(self) -> None:
+        super().setUp()
+        jail = mock.patch.dict("os.environ", {"FACTORY_JAIL": "1"})
+        jail.start()
+        self.addCleanup(jail.stop)
+        with verify.copied(self.repo) as copy:
+            if not copy.layer:
+                self.assertNotIn("GITHUB_ACTIONS", os.environ, "no layer on GitHub: every run would copy again")
+                self.skipTest("no layer can be mounted here")
+
+    def tree(self) -> dict[str, tuple[int, int, bytes]]:
+        files = [path for path in self.repo.rglob("*") if path.is_file()]
+        return {str(p): (p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes()) for p in files}
+
+    def test_commands_share_a_layer_and_the_checkout_stays(self) -> None:
+        before = self.tree()
+        script = "echo x >ext/calc.py; rm -r ext/tests; chmod 777 ext; mkdir new; echo made >new/a"
+        with verify.copied(self.repo) as copy:
+            self.assertTrue(verify.run(["sh", "-c", script], self.repo, copy=copy)[0])
+            look = "cat ext/calc.py new/a; ls ext/tests"
+            self.assertIn("x\nmade\n", verify.run(["sh", "-c", look], self.repo, copy=copy)[1])
+            self.assertFalse(verify.run(["ls", "ext/tests"], self.repo, copy=copy)[0])
+            scratch = copy.files.parent
+        self.assertEqual(self.tree(), before)
+        self.assertFalse(scratch.exists())
+        self.assertTrue(verify.run(["ls", "ext/tests"], self.repo)[0])  # the next layer starts from the checkout
+
+    def test_a_stopped_command_leaves_a_layer_that_works(self) -> None:
+        with verify.copied(self.repo) as copy:
+            for _ in range(3):
+                passed, said = verify.run(["sh", "-c", "sleep 60 & sleep 60"], self.repo, 0.3, copy)
+                self.assertEqual((passed, said), (False, "stopped after 0 seconds"))
+                self.assertTrue(verify.run(["sh", "-c", "rm -rf ext; mkdir ext"], self.repo, copy=copy)[0])
+        self.assertFalse(copy.files.parent.exists())
+
+    def test_the_marks_of_a_layer_cannot_be_forged(self) -> None:
+        """Overlayfs keeps its notes in attributes of files. One that names another folder would open that folder."""
+        code = "import os; os.mkdir('d'); os.setxattr('d', 'user.overlay.redirect', b'/ext'); print(os.listdir('d'))"
+        with verify.copied(self.repo) as copy:
+            _, said = verify.run([sys.executable, "-c", code], self.repo, copy=copy)
+            self.assertNotIn("calc.py", said)
+            self.assertEqual(verify.run(["ls", "-A", "d"], self.repo, copy=copy), (True, ""))
+
+    def test_when_there_is_a_full_copy_instead(self) -> None:
+        with verify.copied(self.repo, at_once=True) as copy:
+            self.assertFalse(copy.layer)
+            self.assertTrue((copy.files / "ext/calc.py").is_file())
+        with mock.patch.object(verify, "LAYER", "exit 1"), verify.copied(self.repo) as copy:
+            self.assertFalse(copy.layer)
+            self.assertTrue(verify.run(["test", "-f", "ext/calc.py"], self.repo, copy=copy)[0])
+        for name in ("a,b", "a:b", "a\\b"):
+            (odd := self.tmp / name).mkdir()
+            self.assertIsNone(verify.layer(odd, self.tmp))
 
 
 if __name__ == "__main__":

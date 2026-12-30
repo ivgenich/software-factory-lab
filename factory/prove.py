@@ -42,7 +42,7 @@ def outcome(output: str) -> dict[str, Any]:
     return {"ran": ran, "failed": sorted(failed), "passed": ran - len(failed) - int(skipped[0] if skipped else 0)}
 
 
-def run(module: Path, repo: Path, target: dict[str, Any], copy: Path | None = None) -> dict[str, Any]:
+def run(module: Path, repo: Path, target: dict[str, Any], copy: verify.Copy | None = None) -> dict[str, Any]:
     if copy is None and verify.is_jailed():
         with verify.copied(repo) as own:
             return run(module, repo, target, own)
