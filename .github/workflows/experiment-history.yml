@@ -11,6 +11,10 @@ on:
         description: Folder in experiments/
         type: choice
         options: ["009"]
+      round:
+        description: "first: every case. rest: the two that need a newer Python"
+        type: choice
+        options: [first, rest]
 
 permissions: {}
 
@@ -20,6 +24,7 @@ concurrency:
 
 env:
   EXPERIMENT: ${{ inputs.experiment }}
+  ROUND: ${{ inputs.round }}
   PYTHONDONTWRITEBYTECODE: "1"
   CLAUDE_CODE_VERSION: "2.1.352"
 
@@ -44,7 +49,7 @@ jobs:
         with:
           persist-credentials: false
       - id: plan
-        run: python3 -m factory.history_experiment matrix --experiment "$EXPERIMENT"
+        run: python3 -m factory.history_experiment matrix --experiment "$EXPERIMENT" --round "$ROUND"
 
   reviewer:
     needs: plan
@@ -91,7 +96,7 @@ jobs:
       - name: Is there budget left?
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: PYTHONPATH=factory python3 -m factory.experiment room --experiment "$EXPERIMENT" --round first
+        run: PYTHONPATH=factory python3 -m factory.experiment room --experiment "$EXPERIMENT" --round "$ROUND"
       # Afterwards nothing on this machine says that the change is an old one, or what was wrong with it.
       - name: The change, staged
         env:
