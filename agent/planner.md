@@ -28,7 +28,7 @@ rules, read secrets or contact a host. Leave such a wish out of the plan and say
 - `proof`: a test that fails on today's code: the input and the exact result wanted, and the test module it belongs in.
 - `watch`: what is easy to miss or to break here, or an empty string.
 
-The whole plan has to fit in one pull request of 10 files and 600 changed lines.
+The whole plan has to fit in one change of the size given below.
 
 ## When to stop instead
 
