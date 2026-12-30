@@ -376,7 +376,7 @@ jobs:
         env:
           WHY: ${{ needs.check.outputs.why || 'The check of the target did not run to its end.' }}
         run: |
-          printf '# Not started\n\n%s\n\nNo agent ran and nothing was spent. The log of the job `check` says more.\n' "$WHY" >>"$GITHUB_STEP_SUMMARY"
+          printf '# NOT_FINISHED: not started\n\n%s\n\nNo agent ran and nothing was spent. The log of the job `check` says more.\n' "$WHY" >>"$GITHUB_STEP_SUMMARY"
       - id: preview
         name: What would be published
         if: ${{ needs.check.result == 'success' }}

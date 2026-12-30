@@ -256,7 +256,7 @@ class Line(unittest.TestCase):
         with tempfile.NamedTemporaryFile("r") as page:
             env = {"WHY": "50% `x` $(id)", "GITHUB_STEP_SUMMARY": page.name}
             subprocess.run(["bash", "-e", "-c", script], env=env, check=True)
-            self.assertIn("\n\n50% `x` $(id)\n\nNo agent ran", page.read())
+            self.assertIn("# NOT_FINISHED: not started\n\n50% `x` $(id)\n\nNo agent ran", page.read())
         publish = next(step for step in steps if step.startswith("id: preview"))
         self.assertIn("if: ${{ needs.check.result == 'success' }}", publish)
         self.assertIn("needs.line.outputs.digest != ''", (FLOWS / "factory.yml").read_text())
@@ -264,7 +264,8 @@ class Line(unittest.TestCase):
 
 class Collect(Repo):
     def collected(self, answer: dict) -> tuple[dict, str, str]:
-        shutil.copytree(self.repo / ".git", self.tmp / "git", dirs_exist_ok=True)
+        shutil.rmtree(self.tmp / "git", ignore_errors=True)  # its objects are read-only
+        shutil.copytree(self.repo / ".git", self.tmp / "git")
         (self.repo / "ext/calc.py").write_text(NEW)
         (self.tmp / "answer.json").write_text(json.dumps(answer))
         argv = ["x", "--repo", str(self.repo), "--git-dir", str(self.tmp / "git")]
@@ -291,6 +292,7 @@ class Collect(Repo):
         result, ended, text = self.collected({"subtype": "error_max_budget_usd", "is_error": True})
         self.assertEqual((result, ended), ({}, "error_max_budget_usd"))
         self.assertIn("status=\n", text)
+        self.assertEqual(self.collected({})[1], "no_answer")  # its time was up: no error of its own
 
 
 class NoJail(Repo):

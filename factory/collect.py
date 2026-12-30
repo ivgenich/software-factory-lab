@@ -31,7 +31,8 @@ def main() -> None:
     show(str({key: answer.get(key) for key in keys}))
     cost = answer.get("total_cost_usd")
     good = not answer.get("is_error", True) and answer.get("subtype") == "success"
-    ended = "success" if good else "error" if answer.get("subtype") in (None, "success") else str(answer["subtype"])
+    failed = "error" if answer.get("subtype") in (None, "success") else str(answer["subtype"])
+    ended = "success" if good else failed if answer else "no_answer"  # none is left when its time was up
     write_json(args.out / "cost.json", {"cost_usd": cost, "turns": answer.get("num_turns"), "ended": ended})
     result = (answer.get("structured_output") or {}) if good else {}
     write_json(args.out / "result.json", result)

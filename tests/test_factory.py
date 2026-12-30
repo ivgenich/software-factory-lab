@@ -838,7 +838,7 @@ class Publish(Repo):
             sh(self.repo, "reset", "-q", "--hard")
 
     def test_the_reason_an_agent_stopped(self) -> None:
-        first, detail = publish.decide({"ended": "error_max_budget_usd"}, {}, [], {})[1:]
+        first, detail = publish.decide({"ended": "error_max_budget_usd"}, {}, [], {})[1:3]
         self.assertIn("before it had a result", first)
         self.assertIn("share of the budget", detail)
 
