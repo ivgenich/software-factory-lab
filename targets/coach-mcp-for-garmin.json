@@ -66,7 +66,7 @@
   "test_paths": [
     "ext/tests/test_*.py"
   ],
-  "max_files": 10,
+  "max_files": 15,
   "max_changed_lines": 600,
   "test_command": [
     "python",
