@@ -55,6 +55,13 @@ def task_text(issue: dict[str, Any], comments: list[str]) -> str:
     return text + "\n"
 
 
+def base_of(branches: list[str], tags: list[str], target: dict[str, Any]) -> str | None:
+    """The branch a change starts from: the one the settings name, or the newest open release candidate."""
+    if name := target.get("base_branch"):
+        return name if name in branches else None
+    return pick_base(branches, tags, target["base_branch_pattern"])
+
+
 def problem(issue: dict[str, Any], base: str | None, branches: list[str], dry_run: bool = False) -> str:
     """Why this issue cannot start, or an empty string. A dry run pushes no branch, so an old one is not in its way."""
     if "pull_request" in issue:
@@ -62,7 +69,7 @@ def problem(issue: dict[str, Any], base: str | None, branches: list[str], dry_ru
     if issue["state"] != "open":
         return "the issue is closed"
     if base is None:
-        return "there is no open rc-X.Y.Z branch: every one of them is already released"
+        return "there is no branch to start from: no open rc-X.Y.Z branch, and none the settings name"
     if not dry_run and branch_for(issue["number"]) in branches:
         return f"the branch {branch_for(issue['number'])} already exists: delete it to run again"
     return ""
@@ -80,7 +87,7 @@ def main() -> None:
     issue = api.call("GET", f"issues/{args.issue}")
     heads = {row["name"]: row["commit"]["sha"] for row in api.pages("branches")}
     tags = [row["name"] for row in api.pages("tags")]
-    base = pick_base(list(heads), tags, target["base_branch_pattern"])
+    base = base_of(list(heads), tags, target)
     stop = problem(issue, base, list(heads), args.dry_run)
     if stop:
         # Nothing was run and nothing was spent: the person who pressed the button reads it in the log.

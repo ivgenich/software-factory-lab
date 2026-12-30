@@ -21,8 +21,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-from factory import gate, verify
-from factory.common import load_target, set_output, write_json
+from factory import gate, jest, verify
+from factory.common import git, load_target, set_output, write_json
 
 TIMEOUT = 180
 MAX_TEST = 20_000
@@ -43,6 +43,12 @@ def outcome(output: str) -> dict[str, Any]:
 
 
 def run(module: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
+    if target.get("test_format") == "jest":
+        found, output = jest.run(
+            module.relative_to(repo).as_posix(), repo, target, lambda command, cwd: verify.run(command, cwd, TIMEOUT)
+        )
+        print(f"--- {module.name}\n{output[-verify.TAIL :]}")
+        return found
     command = [part.replace("{name}", module.name) for part in target["test_command"]]
     _, output = verify.run(command, repo / target["test_cwd"], TIMEOUT)
     print(f"--- {module.name}\n{output[-verify.TAIL :]}")
@@ -63,9 +69,18 @@ def before(old: dict[str, Any]) -> str:
     return "not runnable" if "error" in old or not old["ran"] else "failed" if old["failed"] else "passed"
 
 
+def place(patch: Path, repo: Path, target: dict[str, Any], number: int) -> Path | None:
+    """Where the test of a finding goes: beside the first test module the change touches, or in the one test folder."""
+    name = target.get("review_test_name")
+    if not name:
+        return repo / target["test_paths"][0].replace("*", f"review_finding_{number}")
+    rows = git("apply", "--numstat", "-z", str(patch.resolve()), cwd=repo).split("\0")
+    tests = [row.split("\t", 2)[2] for row in rows if row and gate.matches(row.split("\t", 2)[2], target["test_paths"])]
+    return repo / Path(tests[0]).parent / name.replace("{number}", str(number)) if tests else None
+
+
 def prove(patch: Path, review: dict[str, Any], repo: Path, target: dict[str, Any]) -> list[dict[str, Any]]:
     """One row for each finding, in the reviewer's order."""
-    pattern = target["test_paths"][0]
     rows: list[dict[str, Any]] = []
     modules: dict[int, Path] = {}
     for number, finding in enumerate(review.get("findings", []), 1):
@@ -74,11 +89,18 @@ def prove(patch: Path, review: dict[str, Any], repo: Path, target: dict[str, Any
         if len(source) > MAX_TEST:
             row["reason"] = "its test is too long"
         elif source.strip():
-            modules[number] = repo / pattern.replace("*", f"review_finding_{number}")
-            modules[number].write_text(source, "utf-8")
+            module = place(patch, repo, target, number)
+            if module is None:
+                row["reason"] = "the change has no test module to put it beside"
+            else:
+                module.parent.mkdir(parents=True, exist_ok=True)
+                module.write_text(source, "utf-8")
+                modules[number] = module
         rows.append(row)
+    verify.build(repo, target)
     old = {number: run(module, repo, target) for number, module in modules.items()}
     gate.apply_patch(patch, repo)
+    verify.build(repo, target)
     for number, module in modules.items():
         rows[number - 1]["state"], rows[number - 1]["reason"] = state(*(run(module, repo, target) for _ in range(2)))
         rows[number - 1]["before"] = before(old[number])

@@ -10,6 +10,7 @@ from typing import Any
 
 from factory.common import git
 
+ALWAYS_FORBIDDEN = [".github/**", ".factory/**"]  # what decides about a change may not be part of it
 REGULAR_MODES = {"000000", "100644", "100755"}
 SECRET = re.compile(
     r"sk-ant-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}"
@@ -53,7 +54,9 @@ def problems(files: list[dict[str, Any]], added_text: str, target: dict[str, Any
         found.append(f"{total} lines changed, the limit is {target['max_changed_lines']}")
     for file in files:
         path = file["path"]
-        if matches(path, target["forbidden_paths"]) and not matches(path, target["allowed_exceptions"]):
+        if matches(path, [*ALWAYS_FORBIDDEN, *target["forbidden_paths"]]) and not matches(
+            path, target["allowed_exceptions"]
+        ):
             found.append(f"`{path}` may not be changed by the factory")
         if {file["old"], file["new"]} - REGULAR_MODES:
             found.append(f"`{path}` is a link or a submodule")

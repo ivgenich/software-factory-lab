@@ -50,6 +50,7 @@ experiment 2, and publishes nothing.
 
 ## Folders
 
+- `.github/workflows/line.yml`: the jobs from `intake` to `preview`; `factory.yml` adds the ones that write.
 - `targets/`: one `.json` (settings) and one `.md` (notes for the agent) for each target repository.
   To add a target, add the two files and its name to `options` in the workflow.
 - `agent/`: the agent's instructions, its sandbox settings, the form of its answer, and `run.sh`.
@@ -57,6 +58,45 @@ experiment 2, and publishes nothing.
 - `experiments/`: past fixes played again to measure what each station adds. Started by hand with the `Experiment`
   workflow, which has no key to any target.
 - `tests/`: `python3 -B -m unittest discover -s tests`
+
+## A private target
+
+The logs, the preview and the artifacts of a run here are public. A private repository therefore runs the same jobs in its own
+Actions, and nothing of it reaches this one. It needs its settings in `.factory/NAME.json` and `.factory/NAME.md` on its base branch,
+its own secret `ANTHROPIC_API_KEY`, and this workflow:
+
+```yaml
+name: Software factory
+on:
+  workflow_dispatch:
+    inputs:
+      issue: {type: number, required: true}
+      budget_usd: {type: number, default: 3}
+permissions: {}
+jobs:
+  line:
+    uses: ivgenich/software-factory-lab/.github/workflows/line.yml@COMMIT
+    permissions: {contents: read, issues: read}
+    with:
+      target: NAME
+      own_settings: true
+      issue: ${{ inputs.issue }}
+      budget_usd: ${{ inputs.budget_usd }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+It ends at the preview: it shows the pull request and opens none. No change may touch `.factory/` or `.github/`.
+
+## Another kind of target
+
+- `base_branch` names one fixed branch, instead of `base_branch_pattern` for release candidates.
+- `node` installs that version of Node.js, next to Python.
+- `test_format: "jest"` reads Jest's own report. `test_command` then holds `{report}` and `{path}`, and runs in the package of the
+  test, so a monorepo works. `review_test_name` is the file name of the reviewer's tests; they go beside the first test the change touches.
+- `test_build` runs before the tests each time the code changes, for packages that others read compiled.
+- `code_suffixes` says which files are code (`.py` if missing): the proof puts these back to see the new tests fail.
+- The breaks on purpose know only Python. For other languages the pull request says that this was not measured.
 
 ## Limits
 

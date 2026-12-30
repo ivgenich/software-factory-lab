@@ -9,6 +9,7 @@ on:
         type: string
         required: true
       target: {type: string, required: true}
+      own_settings: {type: boolean, default: false}
       repo: {type: string, required: true}
       sha: {type: string, required: true}
       python: {type: string, required: true}
@@ -21,6 +22,7 @@ permissions: {}
 
 env:
   TARGET: ${{ inputs.target }}
+  TARGET_DIR: ${{ inputs.own_settings && 'target/.factory' || '' }}
   PYTHONDONTWRITEBYTECODE: "1"
 
 defaults:
@@ -38,6 +40,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           path: factory
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,6 +54,15 @@ jobs:
         with:
           name: ${{ inputs.change }}
           path: build
+      - name: Its languages
+        id: tools
+        run: |
+          jq -r '"node=\(.node // "")"' "${TARGET_DIR:-factory/targets}/$TARGET.json" >>"$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ steps.tools.outputs.node != '' }}
+        with:
+          node-version: ${{ steps.tools.outputs.node }}
+          package-manager-cache: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ inputs.python }}

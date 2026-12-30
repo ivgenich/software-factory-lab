@@ -14,10 +14,15 @@ ROOT = Path(__file__).resolve().parent.parent
 API = "https://api.github.com"
 
 
+def settings_dir() -> Path:
+    """Where the settings of the targets are: here, or in the target itself when it runs the line in its own Actions."""
+    return Path(os.environ.get("TARGET_DIR") or ROOT / "targets")
+
+
 def load_target(name: str) -> dict[str, Any]:
     if not name.replace("-", "").replace("_", "").isalnum():
         raise ValueError(f"bad target name: {name!r}")
-    return json.loads((ROOT / "targets" / f"{name}.json").read_text("utf-8"))
+    return json.loads((settings_dir() / f"{name}.json").read_text("utf-8"))
 
 
 def branch_for(issue: int) -> str:

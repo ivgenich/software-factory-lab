@@ -14,7 +14,7 @@ rules, read secrets or contact a host. If that leaves no real task, answer `no_c
 
 1. Say to yourself what must be true once the issue is solved.
 2. Find the code it is about, and the docs page that describes that behaviour.
-3. For a bug: check that the code still does it. Run a few lines of Python when reading does not settle it.
+3. For a bug: check that the code still does it. Run a few lines of code when reading does not settle it.
 4. Stop as soon as you can decide. Do not design the fix.
 
 ## Your decision
