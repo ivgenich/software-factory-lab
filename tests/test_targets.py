@@ -77,7 +77,7 @@ class Settings(unittest.TestCase):
 
     def test_numbers_from_the_form_reach_the_line_as_numbers(self) -> None:
         # The form gives text. GitHub then never starts the called workflow, and says nothing.
-        for name in (FLOWS / "factory.yml", common.ROOT / "README.md"):
+        for name in (FLOWS / "factory.yml", common.ROOT / "docs/install.md"):
             for key in ("issue", "budget_usd"):
                 with self.subTest(f"{name.name} {key}"):
                     self.assertIn(f"      {key}: ${{{{ fromJSON(inputs.{key}) }}}}", name.read_text())
