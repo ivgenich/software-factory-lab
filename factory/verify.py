@@ -9,8 +9,8 @@ count against it. A skipped test proves nothing, nor does one whose result chang
 
 With FACTORY_JAIL=1, as in verify.yml and prove.yml, everything the target runs is shut in: it can write to a copy of
 the checkout and to an empty /tmp with a home folder in it, not to .git, to this script or to its answer, and it has no
-network. The copy is thrown away, and most often a layer: see Copy. What a test leaves behind, such as a link to a file outside, never reaches the
-checkout this script works in, so it cannot lead this script to write outside the jail.
+network. The copy is thrown away, and most often a layer: see Copy. What a test leaves behind, such as a link to a
+file outside, never reaches the checkout this script works in, so it cannot lead this script to write outside the jail.
 
 After a change passed, the target's whole suite runs on the old and the new code: see suite.py. It changes no verdict.
 """
