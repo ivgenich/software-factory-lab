@@ -9,7 +9,7 @@ count against it. A skipped test proves nothing, nor does one whose result chang
 
 With FACTORY_JAIL=1, as in verify.yml and prove.yml, everything the target runs is shut in: it can write to a copy of
 the checkout and to an empty /tmp with a home folder in it, not to .git, to this script or to its answer, and it has no
-network. The copy is thrown away. What a test leaves behind, such as a link to a file outside, never reaches the
+network. The copy is thrown away, and most often a layer: see Copy. What a test leaves behind, such as a link to a file outside, never reaches the
 checkout this script works in, so it cannot lead this script to write outside the jail.
 
 After a change passed, the target's whole suite runs on the old and the new code: see suite.py. It changes no verdict.
@@ -29,7 +29,7 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from factory import evidence, gate, jest, mutate, suite
 from factory.common import git, load_target, set_output, sha256, show, stop, write_json
@@ -54,30 +54,76 @@ def checkout_of(cwd: Path) -> Path:
     return next((p for p in (here, *here.parents) if (p / ".git").exists()), here)
 
 
+class Copy(NamedTuple):
+    """What commands get in the place of the checkout.
+
+    A layer looks like a full copy to them, without the time that one takes: the kernel (overlayfs) reads from the
+    checkout, which it never changes, and puts everything they write or delete into FILES.
+    """
+
+    files: Path  # the copy itself, or of a layer only what the commands changed
+    layer: bool = False
+
+
+# The shell that puts a layer in its place before bubblewrap starts, in a mount namespace that ends with the command.
+# It runs as the root of a user namespace, which is nobody outside. The jail below it loses that again.
+LAYER = 'mount -t overlay overlay -o "$1" "$2" && shift 2 && exec "$@"'
+
+
+def layered(command: list[str], repo: Path, files: Path) -> list[str]:
+    """COMMAND, started where the folder "checkout" beside FILES shows REPO with the layer on top."""
+    options = f"lowerdir={repo},upperdir={files},workdir={files.parent / 'work'},userxattr,index=off"
+    place = str(files.parent / "checkout")
+    return ["unshare", "--user", "--map-root-user", "--mount", "sh", "-c", LAYER, "sh", options, place, *command]
+
+
+def layer(repo: Path, scratch: Path) -> Copy | None:
+    """A layer on REPO, or None where one cannot be mounted. Tried here, so that a failure is not taken for a test's."""
+    if re.search(r"[,:\\]", f"{repo}{scratch}"):  # they mean something in the options of a mount
+        return None
+    for name in ("layer", "work", "checkout"):
+        (scratch / name).mkdir()
+    works = False
+    with contextlib.suppress(OSError):
+        works = not subprocess.run(layered(["true"], repo, scratch / "layer"), capture_output=True).returncode
+    if works:
+        return Copy(scratch / "layer", layer=True)
+    (scratch / "checkout").rmdir()
+    return None
+
+
 @contextlib.contextmanager
-def copied(repo: Path) -> Iterator[Path | None]:
-    """A copy of REPO for commands that belong together, thrown away after them. None without the jail."""
+def copied(repo: Path, at_once: bool = False) -> Iterator[Copy | None]:
+    """A copy of REPO for commands that belong together, thrown away after them. None without the jail.
+
+    REPO may not change in the meantime. Commands that run AT_ONCE need a full copy: a layer is for one at a time.
+    """
     if not is_jailed():
         yield None
         return
     scratch = Path(tempfile.mkdtemp(prefix="factory-copy-")).resolve()
     try:
+        if not at_once and (found := layer(repo.resolve(), scratch)):
+            yield found
+            return
         # A copy that fails stops the job: nothing may run in the checkout itself instead.
         subprocess.run(["cp", "-a", "--reflink=auto", str(repo.resolve()), str(scratch / "checkout")], check=True)
-        yield scratch / "checkout"
+        yield Copy(scratch / "checkout")
     finally:
+        # The kernel leaves a folder there that nobody may open, and rm alone does not get into it.
+        subprocess.run(["chmod", "-Rf", "u+rwx", "--", str(scratch / "work")], check=False)
         subprocess.run(["rm", "-rf", "--", str(scratch)], check=False)
 
 
-def read_report(name: str, repo: Path, copy: Path | None) -> str:
+def read_report(name: str, repo: Path, copy: Copy | None) -> str:
     """A file a command of the target wrote at the top of its checkout. It may be a link to anywhere, or have no end."""
-    file = (copy or repo) / name
+    file = (copy.files if copy else repo) / name
     if file.is_symlink() or not file.is_file() or file.stat().st_size > MAX_REPORT:
         raise OSError(f"{name} is not a report")
     return file.read_text("utf-8")
 
 
-def jailed(command: list[str], cwd: Path, copy: Path) -> list[str]:
+def jailed(command: list[str], cwd: Path, copy: Copy) -> list[str]:
     """COMMAND inside bubblewrap, which shows it COPY in the place of the checkout. What it starts ends with it.
 
     CWD is only looked up inside, where a link that leads out of the checkout leads to something read-only.
@@ -85,13 +131,17 @@ def jailed(command: list[str], cwd: Path, copy: Path) -> list[str]:
     checkout = checkout_of(cwd)
     root = checkout.resolve()
     here = root / Path(os.path.abspath(cwd)).relative_to(checkout)
+    place = copy.files.parent / "checkout" if copy.layer else copy.files
     shut = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL"]
+    if copy.layer:  # it starts as that root, and the command has to be the user it is without a layer
+        shut += ["--unshare-user", "--uid", str(os.getuid()), "--gid", str(os.getgid())]
     shut += ["--ro-bind", "/", "/", "--dev", "/dev"]
-    shut += ["--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run", "--bind", str(copy), str(root)]
+    shut += ["--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run", "--bind", str(place), str(root)]
     if (root / ".git").exists():
-        shut += ["--ro-bind", str(copy / ".git"), str(root / ".git")]
+        shut += ["--ro-bind", str(place / ".git"), str(root / ".git")]
     shut += ["--dir", "/tmp/home", "--setenv", "HOME", "/tmp/home"]  # tests may write to a home folder
-    return [*shut, "--chdir", str(here), "--", *command]
+    shut += ["--chdir", str(here), "--", *command]
+    return layered(shut, root, copy.files) if copy.layer else shut
 
 
 def check_jail(repo: Path) -> None:
@@ -172,7 +222,7 @@ def captured(command: list[str], cwd: Path, timeout: float) -> tuple[bool, str]:
     )
 
 
-def run(command: list[str], cwd: Path, timeout: float = TIMEOUT, copy: Path | None = None) -> tuple[bool, str]:
+def run(command: list[str], cwd: Path, timeout: float = TIMEOUT, copy: Copy | None = None) -> tuple[bool, str]:
     """Whether COMMAND passed, and what it printed. In the jail it runs in COPY, or in a copy of its own."""
     program = command[0]
     if is_jailed():
@@ -190,7 +240,7 @@ def run(command: list[str], cwd: Path, timeout: float = TIMEOUT, copy: Path | No
         return False, f"{command[0]} is not installed"
 
 
-def build(repo: Path, target: dict[str, Any], copy: Path | None = None, timeout: float = TIMEOUT) -> bool:
+def build(repo: Path, target: dict[str, Any], copy: Copy | None = None, timeout: float = TIMEOUT) -> bool:
     """What must be compiled again before tests see the code as it is now. Most targets need nothing."""
     for command in target.get("test_build", []):
         passed, output = run(command, repo, timeout, copy)
@@ -228,7 +278,7 @@ def named(command: list[str]) -> list[str]:
 
 
 def run_in(
-    copy: Path | None, modules: list[str], repo: Path, target: dict[str, Any], timeout: float, quiet: bool
+    copy: Copy | None, modules: list[str], repo: Path, target: dict[str, Any], timeout: float, quiet: bool
 ) -> dict[str, dict[str, Any]]:
     if not build(repo, target, copy):
         return {module: evidence.of_unittest(False, "") | {"state": "not_loaded"} for module in modules}
@@ -236,7 +286,7 @@ def run_in(
 
 
 def run_module(
-    copy: Path | None, module: str, repo: Path, target: dict[str, Any], timeout: float, quiet: bool
+    copy: Copy | None, module: str, repo: Path, target: dict[str, Any], timeout: float, quiet: bool
 ) -> dict[str, Any]:
     if jest.used(target):
         found, output = jest.run(
@@ -367,7 +417,7 @@ def run_suite(modules: list[str], repo: Path, target: dict[str, Any], seconds: f
         found = run_module(copy, module, repo, target, min(TIMEOUT, left), True)
         return None if found["state"] == "not_finished" and time.monotonic() >= end else found
 
-    with copied(repo) as copy, ThreadPoolExecutor(jobs or os.cpu_count() or 2) as pool:
+    with copied(repo, at_once=True) as copy, ThreadPoolExecutor(jobs or os.cpu_count() or 2) as pool:
         if not build(repo, target, copy, seconds):
             raise RuntimeError("the code could not be built")
         return dict(zip(modules, pool.map(one, modules), strict=True))
