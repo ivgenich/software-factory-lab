@@ -1,5 +1,5 @@
-# Starts the factory for an issue the owner gave the label `factory`, or whose stopped run the owner answered. Off until the repository variable
-# FACTORY_AUTOSTART is `on`. By hand it only prints what it would start.
+# Starts the factory for an issue the owner gave the label `factory`. Off until the repository variable FACTORY_AUTOSTART is `on`.
+# With FACTORY_RERUN `on` too, also for one whose stopped run the owner answered. By hand it only prints what it would start.
 name: Watch
 
 on:
@@ -28,5 +28,6 @@ jobs:
       - env:
           GITHUB_TOKEN: ${{ github.token }}
           TARGET: ${{ vars.FACTORY_TARGET || (github.repository == 'ivgenich/software-factory-lab' && 'coach-mcp-for-garmin' || 'no-target-given') }}
+          ANSWERS: ${{ vars.FACTORY_RERUN == 'on' && '--answers' || '' }}
           START: ${{ github.event_name == 'schedule' && '--start' || '' }}
-        run: python3 -B -m factory.watch --target "$TARGET" $START
+        run: python3 -B -m factory.watch --target "$TARGET" $ANSWERS $START

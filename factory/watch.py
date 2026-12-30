@@ -1,6 +1,6 @@
-"""Start a run for each issue the owner labelled, and again when the owner answers a run that stopped.
+"""Start a run for each issue the owner labelled and, with --answers, again when the owner answers a run that stopped.
 
-    python -m factory.watch --target NAME [--start]
+    python -m factory.watch --target NAME [--answers] [--start]
 
 It reads issues and starts the Factory workflow, nothing else. Without --start it only prints what it would start. A
 label or an answer counts when the owner gave it, and only for the text the issue had then: a title or body changed
@@ -23,7 +23,7 @@ LABEL = "factory"
 NEVER = "no-factory"
 RUNS_A_DAY = 5
 ANSWER_DAYS = 7
-BUDGET_USD = 3
+BUDGET_USD = 5
 WORKFLOW = "factory.yml"
 
 
@@ -65,15 +65,15 @@ def by_app(comment: dict[str, Any], app: str) -> bool:
 
 def why_not(
     issue: dict[str, Any], events: list[dict[str, Any]], comments: list[dict[str, Any]], edited: str | None,
-    runs: list[dict[str, Any]], name: str, target: dict[str, Any],
+    runs: list[dict[str, Any]], name: str, target: dict[str, Any], answers: bool,
 ) -> str:  # fmt: skip
     """Why this issue does not start, or an empty string. GitHub's times are UTC text and sort as text."""
     if NEVER in labels(issue):
         return f"it has the label {NEVER}"
     label = labelled(events, target["owner"]) if LABEL in labels(issue) else None
-    answer = answered(comments, target["owner"], target["app_login"])
+    answer = answered(comments, target["owner"], target["app_login"]) if answers else None
     if label is None and answer is None:
-        return "no label by the owner, and no answer by the owner to a run that stopped"
+        return "no label by the owner" + (", and no answer by the owner to a run that stopped" if answers else "")
     at = max(label or "", answer or "")
     if at <= issue["created_at"]:
         return "the label came with the issue"
@@ -101,9 +101,9 @@ def last_edit(repo: str, number: int, token: str) -> str | None:
     return said["data"]["repository"]["issue"]["lastEditedAt"]
 
 
-def candidates(issues: GitHub, owner: str) -> list[dict[str, Any]]:
-    """The open issues with the label, and those the owner wrote on in the last days. Oldest first."""
-    recent = issues.pages(f"issues/comments?since={ago(ANSWER_DAYS)}")
+def candidates(issues: GitHub, owner: str, answers: bool) -> list[dict[str, Any]]:
+    """The open issues with the label and, with ANSWERS, those the owner wrote on in the last days. Oldest first."""
+    recent = issues.pages(f"issues/comments?since={ago(ANSWER_DAYS)}") if answers else []
     wrote = {int(c["issue_url"].rsplit("/", 1)[1]) for c in recent if by(c, "user", owner)}
     rows = issues.pages("issues?state=open&sort=created&direction=asc")
     return [r for r in rows if "pull_request" not in r and (r["number"] in wrote or LABEL in labels(r))]
@@ -112,6 +112,7 @@ def candidates(issues: GitHub, owner: str) -> list[dict[str, Any]]:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--target", required=True)
+    parser.add_argument("--answers", action="store_true", help="an answer to a run that stopped starts one too")
     parser.add_argument("--start", action="store_true")
     args = parser.parse_args()
     target, token = load_target(args.target), os.environ["GITHUB_TOKEN"]
@@ -119,7 +120,7 @@ def main() -> None:
     answer = factory.call("GET", f"actions/workflows/{WORKFLOW}/runs?per_page=100")
     runs = answer["workflow_runs"]
     left = RUNS_A_DAY - sum(r["created_at"] >= ago(1) for r in runs)
-    for issue in candidates(issues, target["owner"]):
+    for issue in candidates(issues, target["owner"], args.answers):
         number = issue["number"]
         try:
             events, comments = issues.pages(f"issues/{number}/events"), issues.pages(f"issues/{number}/comments")
@@ -128,7 +129,7 @@ def main() -> None:
             # One issue that cannot be read, such as one with thousands of comments, does not hold up the others.
             print(f"issue {number}: not started, it could not be read: {error}")
             continue
-        stop = why_not(issue, events, comments, edited, runs, args.target, target)
+        stop = why_not(issue, events, comments, edited, runs, args.target, target, args.answers)
         if not stop and left < 1:
             stop = f"{RUNS_A_DAY} runs in the last 24 hours, it waits"
         if stop:
