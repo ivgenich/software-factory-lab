@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -59,10 +60,21 @@ def cannot_start(repo: Path, target: dict[str, Any]) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+def spread(modules: list[str]) -> list[str]:
+    """One module of each folder before the second of any: the tests in one folder may all need the same thing."""
+    seen: Counter[str] = Counter()
+    turns = {}
+    for module in modules:
+        folder = str(Path(module).parent)
+        turns[module] = seen[folder]
+        seen[folder] += 1
+    return sorted(modules, key=turns.__getitem__)
+
+
 def test_problem(modules: list[str], repo: Path, target: dict[str, Any]) -> str:
     """Why the tests cannot be used, or an empty string. The first module that passes will do: one may need something
     that is not there."""
-    for module in modules[:5]:
+    for module in spread(modules)[:5]:
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
             passed = verify.run_tests([module], repo, target)[module] == set()

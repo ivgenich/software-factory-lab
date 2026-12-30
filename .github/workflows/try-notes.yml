@@ -16,8 +16,8 @@ on:
         default: ""
       target:
         description: Its target
-        type: choice
-        options: [coach-mcp-for-garmin]
+        type: string
+        default: coach-mcp-for-garmin
       budget_usd:
         description: Most each of the two agents may spend
         type: string

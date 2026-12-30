@@ -128,7 +128,10 @@ def settings_dir() -> Path:
 def load_target(name: str) -> dict[str, Any]:
     if not name.replace("-", "").replace("_", "").isalnum():
         raise ValueError(f"bad target name: {name!r}")
-    target = json.loads((settings_dir() / f"{name}.json").read_text("utf-8"))
+    file = settings_dir() / f"{name}.json"
+    if not file.is_file():
+        stop(f"There are no settings for {name}: {file.parent.name}/{name}.json does not exist.")
+    target = json.loads(file.read_text("utf-8"))
     found = wrong_settings(target)
     if not (settings_dir() / f"{name}.md").exists():
         found.append(f"{name}.md, the notes for the agents, does not exist")
