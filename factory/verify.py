@@ -11,6 +11,8 @@ With FACTORY_JAIL=1, as in verify.yml and prove.yml, everything the target runs 
 the checkout and to an empty /tmp with a home folder in it, not to .git, to this script or to its answer, and it has no
 network. The copy is thrown away. What a test leaves behind, such as a link to a file outside, never reaches the
 checkout this script works in, so it cannot lead this script to write outside the jail.
+
+After a change passed, the target's whole suite runs on the old and the new code: see suite.py. It changes no verdict.
 """
 
 from __future__ import annotations
@@ -24,14 +26,17 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from factory import evidence, gate, jest, mutate
+from factory import evidence, gate, jest, mutate, suite
 from factory.common import git, load_target, set_output, show, stop, write_json
 
 TIMEOUT = 600
 MAX_REPORT = 50_000_000  # bytes
+SUITE_END = 45 * 60  # seconds after this script started: verify.yml stops the job after 60 minutes
+SUITE_AGAIN = 120  # seconds for the second run of what fails in the suite
 TAIL = 1500  # how much of a command's output goes to the log
 FAILED = evidence.FAILED
 
@@ -150,10 +155,10 @@ def run(command: list[str], cwd: Path, timeout: float = TIMEOUT, copy: Path | No
     return done.returncode == 0, done.stdout + done.stderr
 
 
-def build(repo: Path, target: dict[str, Any], copy: Path | None = None) -> bool:
+def build(repo: Path, target: dict[str, Any], copy: Path | None = None, timeout: float = TIMEOUT) -> bool:
     """What must be compiled again before tests see the code as it is now. Most targets need nothing."""
     for command in target.get("test_build", []):
-        passed, output = run(command, repo, copy=copy)
+        passed, output = run(command, repo, timeout, copy)
         if not passed:
             show(output[-TAIL:], f"--- {' '.join(command)}: fail")
             return False
@@ -190,29 +195,32 @@ def named(command: list[str]) -> list[str]:
 def run_in(
     copy: Path | None, modules: list[str], repo: Path, target: dict[str, Any], timeout: float, quiet: bool
 ) -> dict[str, dict[str, Any]]:
-    results: dict[str, dict[str, Any]] = {}
     if not build(repo, target, copy):
         return {module: evidence.of_unittest(False, "") | {"state": "not_loaded"} for module in modules}
-    for module in modules:
-        if target.get("test_format") == "jest":
-            found, output = jest.run(
-                module,
-                repo,
-                target,
-                lambda command, cwd: run(command, cwd, timeout, copy),
-                lambda name: read_report(name, repo, copy),
-            )
-            results[module] = jest.as_run(found)
-            found.pop("tests", None)
-            if not quiet:
-                show(output[-TAIL:], f"--- {module}: {found}")
-            continue
-        command = [part.replace("{name}", Path(module).name) for part in target["test_command"]]
-        passed, output = run(named(command), repo / target["test_cwd"], timeout, copy)
-        results[module] = evidence.of_unittest(passed, output) | {"idle": passed and all_skipped(output)}
+    return {module: run_module(copy, module, repo, target, timeout, quiet) for module in modules}
+
+
+def run_module(
+    copy: Path | None, module: str, repo: Path, target: dict[str, Any], timeout: float, quiet: bool
+) -> dict[str, Any]:
+    if target.get("test_format") == "jest":
+        found, output = jest.run(
+            module,
+            repo,
+            target,
+            lambda command, cwd: run(command, cwd, timeout, copy),
+            lambda name: read_report(name, repo, copy),
+        )
+        result = jest.as_run(found)
+        found.pop("tests", None)
         if not quiet:
-            show(output[-TAIL:], f"--- {module}: {'pass' if passed else 'fail'}")
-    return results
+            show(output[-TAIL:], f"--- {module}: {found}")
+        return result
+    command = [part.replace("{name}", Path(module).name) for part in target["test_command"]]
+    passed, output = run(named(command), repo / target["test_cwd"], timeout, copy)
+    if not quiet:
+        show(output[-TAIL:], f"--- {module}: {'pass' if passed else 'fail'}")
+    return evidence.of_unittest(passed, output) | {"idle": passed and all_skipped(output)}
 
 
 def run_checks(repo: Path, target: dict[str, Any]) -> Iterator[tuple[str, bool, str]]:
@@ -311,6 +319,65 @@ def verify(patch: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
     return report
 
 
+def run_suite(modules: list[str], repo: Path, target: dict[str, Any], seconds: float, jobs: int = 0) -> dict[str, Any]:
+    """A run of each module, some at the same time and all in one copy; None for one that did not end in SECONDS."""
+    end = time.monotonic() + seconds
+
+    def one(module: str) -> dict[str, Any] | None:
+        if (left := end - time.monotonic()) <= 0:
+            return None
+        found = run_module(copy, module, repo, target, min(TIMEOUT, left), True)
+        return None if found["state"] == "not_finished" and time.monotonic() >= end else found
+
+    with copied(repo) as copy, ThreadPoolExecutor(jobs or os.cpu_count() or 2) as pool:
+        if not build(repo, target, copy, seconds):
+            raise RuntimeError("the code could not be built")
+        return dict(zip(modules, pool.map(one, modules), strict=True))
+
+
+def suite_modules(repo: Path, target: dict[str, Any], *listing: str) -> list[str]:
+    """The test modules in what git lists. The command for unittest gets only a file's name, so each name runs once."""
+    found = [name for name in git(*listing, "-z", cwd=repo).split("\0") if gate.matches(name, target["test_paths"])]
+    return found if target.get("test_format") == "jest" else list({Path(name).name: name for name in found}.values())
+
+
+def both_suites(repo: Path, target: dict[str, Any], seconds: float) -> dict[str, Any]:
+    """The whole suite without and with the change that is in the index, SECONDS for each. A failure is only noted."""
+    start = time.monotonic()
+    try:
+        known = others(repo, target)
+        for file in gate.changed_files(repo):
+            if file["status"] == "A":
+                (repo / file["path"]).unlink()
+        git("restore", "--source=HEAD", "--worktree", "--", ".", cwd=repo)
+        old = run_suite(suite_modules(repo, target, "ls-tree", "-r", "--name-only", "HEAD"), repo, target, seconds)
+        put_back(repo, target, known)
+        new = run_suite(suite_modules(repo, target, "ls-files"), repo, target, seconds)
+        found = suite.compare(old, new)
+        if found.get("fails_now"):
+            put_back(repo, target, known)
+            again = sorted({name.partition(": ")[0] for name in found["fails_now"]})
+            suite.settle(found, run_suite(again, repo, target, min(seconds, SUITE_AGAIN), jobs=1))
+        put_back(repo, target, known)
+    except Exception as error:  # whatever goes wrong here, the change was already judged
+        show(str(error), f"--- the whole suite: {type(error).__name__}")
+        return suite.not_run(f"it stopped with {type(error).__name__}")
+    return found | {"seconds": round(time.monotonic() - start), "limit": round(seconds)}
+
+
+def whole_suite(repo: Path, target: dict[str, Any], ok: bool, left: float) -> dict[str, Any]:
+    """The suite when there is a reason and the time for it. LEFT is what remains for it in this job, in seconds."""
+    wanted = target.get("suite_minutes", suite.MINUTES) * 60
+    if not wanted:
+        return suite.not_run("the target's settings turn it off")
+    if not ok:
+        return suite.not_run("the change did not pass its own checks")
+    seconds = min(wanted, (left - SUITE_AGAIN) / 2)
+    if seconds < 60:
+        return suite.not_run("the proof and the checks left no time for it")
+    return both_suites(repo, target, seconds)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--target", required=True)
@@ -318,10 +385,14 @@ def main() -> None:
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
+    start, target = time.monotonic(), load_target(args.target)
     check_jail(args.repo)
-    report = verify(args.patch, args.repo, load_target(args.target))
+    report = verify(args.patch, args.repo, target)
     write_json(args.out, report)
     set_output(ok=str(report["ok"]).lower())
+    # The verdict is written. What follows can only add to the file.
+    left = SUITE_END - (time.monotonic() - start)
+    write_json(args.out, report | {"suite": whole_suite(args.repo, target, report["ok"], left)})
 
 
 if __name__ == "__main__":

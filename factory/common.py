@@ -100,6 +100,9 @@ def wrong_settings(target: dict[str, Any]) -> list[str]:
     for key in ("setup", "checks", "test_build"):
         if not all(isinstance(c, list) and c and all(isinstance(p, str) for p in c) for c in target.get(key, [])):
             found.append(f"`{key}` has to be a list of commands, each a list of words")
+    minutes = target.get("suite_minutes", 0)
+    if type(minutes) is not int or not 0 <= minutes <= 15:
+        found.append("`suite_minutes` has to be a whole number from 0 to 15")
     if not target["test_paths"]:
         found.append("`test_paths` is empty")
     words = " ".join(map(str, target["test_command"]))

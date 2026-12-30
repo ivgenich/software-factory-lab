@@ -134,6 +134,31 @@ def strength(found: dict[str, Any]) -> list[str]:
     ]
 
 
+def suite(found: dict[str, Any]) -> list[str]:
+    """The target's whole suite on both sides. Nothing here decided whether there is a pull request."""
+    if "old_code" not in found:
+        return [f"Not run: {found['reason']}. That says nothing about the change."]
+    rows = ["| Code | Modules that ended | Passed | Failed | Skipped |", "| --- | --- | --- | --- | --- |"]
+    for key, name in (("old_code", "without the change"), ("new_code", "with the change")):
+        one = found[key]
+        rows.append(
+            f"| {name} | {one['finished']} of {one['modules']} | {one['passed']} | {one['failed']} | {one['skipped']} |"
+        )
+    if found["state"] in ("timed_out", "unreadable"):
+        return [*rows, "", f"No comparison: {found['reason']}. That says nothing about the change."]
+    broken, missing = found["fails_now"], found["not_compared"]
+    said = f"**FAILS NOW AND DID NOT BEFORE: {names(broken, 10)}.**" if broken else "Nothing fails that did not before."
+    rows += ["", said]
+    for words, tests in (
+        ("Failed before too", found["failed_already"]),
+        ("Failed with the change once, and passed when run again", found["unstable"]),
+        (f"NOT COMPARED, for the limit of {found['limit']} seconds for each side", missing),
+    ):
+        if tests:
+            rows += ["", f"{words}: {names(tests)}."]
+    return [*rows, "", "This only informs: it did not decide whether this pull request was opened."]
+
+
 def shown(row: dict[str, Any], after: dict[str, Any], repaired: bool) -> str:
     """What a script saw when it ran the reviewer's test of one finding. Empty when nothing was run."""
     if not row:
@@ -258,6 +283,7 @@ def pr_body(
             "",
             *strength(verify.get("strength", {})),
             "",
+            *(["## The target's whole test suite", "", *suite(verify["suite"]), ""] if verify.get("suite") else []),
             "## Assumptions",
             "",
             bullets(result.get("assumptions", []), "none"),
