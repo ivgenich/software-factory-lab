@@ -12,7 +12,7 @@ on:
         type: choice
         options: ["009", "011"]
       round:
-        description: "first: every case. rest: the two that need a newer Python"
+        description: "first: every case. rest: the cases that the first one could not run"
         type: choice
         options: [first, rest]
 

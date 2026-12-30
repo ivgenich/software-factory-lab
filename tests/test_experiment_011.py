@@ -34,6 +34,12 @@ class Plan(unittest.TestCase):
         self.assertTrue(experiment.has_room(PLAN, "first", [f"cost-{n}-new-0.7000" for n in range(11)]))
         self.assertFalse(experiment.has_room(PLAN, "first", [f"cost-{n}-new-0.7500" for n in range(11)]))
 
+    def test_the_rest_stays_under_the_approved_eleven_dollars(self) -> None:
+        self.assertEqual([row["case"] for row in history_experiment.matrix(PLAN, "rest")], [6, 6])
+        self.assertTrue(experiment.has_room(PLAN, "rest", []))
+        self.assertLess(8.41 + 2 * experiment.cap(PLAN, "rest"), 11)
+        self.assertEqual(experiment.cap(PLAN, "first"), 1.5)
+
     def test_the_table_names_the_reviewer(self) -> None:
         row = {"case": 1, "arm": "old", "verdict": "approve", "cost_usd": 0.5, "findings": []}
         self.assertIn("| 1 old | approve | $0.50 |", history_experiment.table(PLAN, [row]))

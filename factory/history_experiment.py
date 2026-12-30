@@ -103,7 +103,9 @@ def main() -> None:
             raise SystemExit("Not started: there is no prediction.")
         wanted = plan["rounds"][args.round]
         set_output(
-            matrix=json.dumps(matrix(plan, args.round)), parallel=str(wanted["parallel"]), cap=str(plan["cap_usd"])
+            matrix=json.dumps(matrix(plan, args.round)),
+            parallel=str(wanted["parallel"]),
+            cap=str(experiment.cap(plan, args.round)),
         )
         set_output(repo=load_target(plan["target"])["repo"], target=plan["target"])
     elif args.step == "prepare":

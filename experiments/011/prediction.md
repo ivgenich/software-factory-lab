@@ -23,3 +23,10 @@ The rules, set before the run:
 3. Two or more of its blocking findings are no real problem: the definition goes out again, however many bugs it finds, because a right
    change that is blocked costs the owner a review and a repair.
 4. A problem that is still there today goes to the owner in private first.
+
+## Added after cases 1 to 5, before case 6
+
+The first round cost $8.41 for ten reviews, and its stop then refused both reviews of case 6, which has not been reviewed by anyone. The
+two run in a round of their own ("rest") with $1.20 each instead of $1.50, so the total stays under the $11 that the owner approved. If
+the cap cuts a review off, it counts as "nothing found", and the results say so. The rules above do not change. So far each reviewer has
+found a later bug in two of the five changes.

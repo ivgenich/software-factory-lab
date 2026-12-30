@@ -9,6 +9,12 @@
     "first": {
       "parallel": 2,
       "stop_usd": 11
+    },
+    "rest": {
+      "cases": [6],
+      "parallel": 2,
+      "cap_usd": 1.2,
+      "stop_usd": 2.5
     }
   },
   "cases": [
