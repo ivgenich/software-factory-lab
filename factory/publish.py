@@ -80,7 +80,7 @@ def total_cost(run: Path) -> tuple[float | None, list[str]]:
 def answered(run: Path, chosen: Path) -> dict[str, Any]:
     """The coder's answer, or that of the station that stopped the issue before the coder started."""
     kind = read(run / "classify.json")
-    if not (run / "triage.json").exists() and kind.get("kind") in ("duplicate", "thanks"):
+    if not (chosen / "result.json").exists() and kind.get("kind") in ("duplicate", "thanks"):
         return {"status": kind["kind"], "question": kind["reason"], "original": kind["duplicate_of"]}
     triage = read(run / "triage.json")
     if not (chosen / "result.json").exists() and triage.get("decision") in ("needs_info", "no_change"):

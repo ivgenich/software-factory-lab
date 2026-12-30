@@ -546,6 +546,15 @@ class Publish(Repo):
             publish.main()
         return out.getvalue()
 
+    def test_a_duplicate_ends_the_run_whatever_triage_says(self) -> None:
+        kind = {"kind": "duplicate", "duplicate_of": 3, "reason": "Same.", "cost_usd": 0.01}
+        for decision in ("go", "needs_info", None):
+            run = self.tmp / f"run-{decision}"
+            run.mkdir()
+            (run / "classify.json").write_text(json.dumps(kind))
+            (run / "triage.json").write_text(json.dumps({"decision": decision, "reason": "why"}))
+            self.assertEqual(publish.answered(run, run)["status"], "duplicate")
+
     def test_an_issue_triage_stopped_gets_its_question_as_the_comment(self) -> None:
         out = self.triaged("needs_info", None)
         self.assertIn("action: stop", out)
