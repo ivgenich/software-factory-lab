@@ -37,9 +37,11 @@ class Tasks(test_factory.Repo):
         self.patch({"ext/calc.py": test_factory.NEW + "# repaired\n"}).rename(self.run_dir / "repair/change.patch")
         (self.run_dir / "review.json").write_text(json.dumps(FOUND))
         (self.run_dir / "repair/result.json").write_text(json.dumps({"status": "done", "assumptions": ["kept ints"]}))
+        (self.run_dir / "repair/cost.json").write_text(json.dumps({"cost_usd": 1.0}))
 
     def repair_passed(self, ok: bool) -> None:
         (self.run_dir / "repair/verify.json").write_text(json.dumps({"ok": ok}))
+        test_factory.bound(self.run_dir)
 
     def test_the_note_is_about_the_change_that_is_published(self) -> None:
         for ok in (True, False):

@@ -25,6 +25,7 @@ env:
   EXPERIMENT: ${{ inputs.experiment }}
   ROUND: ${{ inputs.round }}
   PYTHONDONTWRITEBYTECODE: "1"
+  FACTORY_JAIL: "0" # as in the round that was measured
   CLAUDE_CODE_VERSION: "2.1.352"
 
 defaults:

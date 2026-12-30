@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from factory import gate, jest, verify
-from factory.common import git, load_target, set_output, show, write_json
+from factory.common import git, load_target, set_output, sha256, show, write_json
 
 TIMEOUT = 180
 MAX_TEST = 20_000
@@ -126,7 +126,7 @@ def main() -> None:
     review = json.loads(args.review.read_text("utf-8"))
     verify.check_jail(args.repo)
     rows = prove(args.patch, review, args.repo, load_target(args.target))
-    write_json(args.out, {"findings": rows})
+    write_json(args.out, {"patch_sha256": sha256(args.patch), "findings": rows})
     print(json.dumps(rows, indent=2))
     set_output(shown=str(sum(row["state"] == "shown" for row in rows)))
 

@@ -76,8 +76,11 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: The gate, the proof and the checks
         id: verify
+        timeout-minutes: 50 # so that the verdict, which is written before the whole suite runs, is still uploaded
         run: PYTHONPATH=factory python -m factory.verify --target "$TARGET" --patch build/change.patch --repo target --out verify/verify.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
         with:
           name: ${{ inputs.change }}-checked
           path: verify
+          overwrite: true # "Re-run failed jobs" uploads it again

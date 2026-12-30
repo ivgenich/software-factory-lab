@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from factory import gate
-from factory.common import set_output, spent, write_json
+from factory.common import set_output, sha256, spent, write_json
 
 # The three outcomes of a review. review.json holds them as the verdicts "approve", "reject" and null.
 APPROVED, BLOCKED, REVIEW_FAILED = "APPROVED", "BLOCKED", "REVIEW_FAILED"
@@ -152,7 +152,7 @@ def main() -> None:
     except (OSError, ValueError):
         answer = {}
     found = read(answer)
-    write_json(args.out, found)
+    write_json(args.out, found | {"patch_sha256": sha256(args.patch) if args.patch else None})
     set_output(verdict=found["verdict"] or "")
 
 

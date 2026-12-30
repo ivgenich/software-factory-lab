@@ -22,6 +22,7 @@ import contextlib
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -31,15 +32,17 @@ from pathlib import Path
 from typing import Any
 
 from factory import evidence, gate, jest, mutate, suite
-from factory.common import git, load_target, set_output, show, stop, write_json
+from factory.common import git, load_target, set_output, sha256, show, stop, write_json
 
 TIMEOUT = 600
 MAX_REPORT = 50_000_000  # bytes
+MAX_OUTPUT = 50_000_000  # bytes on each of stdout and stderr
 SUITE_END = 45 * 60  # seconds after this script started: verify.yml stops the job after 60 minutes
 SUITE_AGAIN = 120  # seconds for the second run of what fails in the suite
 TAIL = 1500  # how much of a command's output goes to the log
 FAILED = evidence.FAILED
-NOT_RUN = re.compile(r"stopped after \d+ seconds|\S+ is not installed")  # all that run() says of such a command
+# All that run() says of such a command.
+NOT_RUN = re.compile(r"stopped after \d+ seconds|stopped after it printed \d+ bytes|\S+ is not installed")
 
 
 def is_jailed() -> bool:
@@ -82,7 +85,8 @@ def jailed(command: list[str], cwd: Path, copy: Path) -> list[str]:
     checkout = checkout_of(cwd)
     root = checkout.resolve()
     here = root / Path(os.path.abspath(cwd)).relative_to(checkout)
-    shut = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--ro-bind", "/", "/", "--dev", "/dev"]
+    shut = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL"]
+    shut += ["--ro-bind", "/", "/", "--dev", "/dev"]
     shut += ["--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run", "--bind", str(copy), str(root)]
     if (root / ".git").exists():
         shut += ["--ro-bind", str(copy / ".git"), str(root / ".git")]
@@ -135,6 +139,39 @@ def all_skipped(output: str) -> bool:
     return bool(count) and int(count[-1]) <= int(skipped[0] if skipped else 0)
 
 
+def captured(command: list[str], cwd: Path, timeout: float) -> tuple[bool, str]:
+    """Run COMMAND. One that prints without end is stopped, or it would take this script and its verdict with it."""
+    with subprocess.Popen(
+        command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True
+    ) as process:
+
+        def end() -> None:
+            """Also what it left running, which would hold its output open."""
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+
+        def read(stream: Any) -> bytes:
+            text = stream.read(MAX_OUTPUT + 1)
+            if len(text) > MAX_OUTPUT:
+                end()
+            return text
+
+        with ThreadPoolExecutor(2) as pool:
+            parts = [pool.submit(read, stream) for stream in (process.stdout, process.stderr)]
+            try:
+                process.wait(timeout)
+            except subprocess.TimeoutExpired:
+                end()
+                raise
+            end()
+            said = [part.result() for part in parts]
+    if any(len(text) > MAX_OUTPUT for text in said):
+        return False, f"stopped after it printed {MAX_OUTPUT} bytes"
+    return process.returncode == 0, "".join(
+        text.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n") for text in said
+    )
+
+
 def run(command: list[str], cwd: Path, timeout: float = TIMEOUT, copy: Path | None = None) -> tuple[bool, str]:
     """Whether COMMAND passed, and what it printed. In the jail it runs in COPY, or in a copy of its own."""
     program = command[0]
@@ -146,14 +183,11 @@ def run(command: list[str], cwd: Path, timeout: float = TIMEOUT, copy: Path | No
             return False, f"{program} is not installed"
         command = jailed(command, cwd, copy)
     try:
-        done = subprocess.run(
-            command, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=timeout, check=False
-        )
+        return captured(command, cwd, timeout)
     except subprocess.TimeoutExpired:  # this and the next one are read by NOT_RUN
         return False, f"stopped after {timeout:.0f} seconds"
     except FileNotFoundError:
         return False, f"{command[0]} is not installed"
-    return done.returncode == 0, done.stdout + done.stderr
 
 
 def build(repo: Path, target: dict[str, Any], copy: Path | None = None, timeout: float = TIMEOUT) -> bool:
@@ -391,8 +425,8 @@ def main() -> None:
     args = parser.parse_args()
     start, target = time.monotonic(), load_target(args.target)
     check_jail(args.repo)
-    report = verify(args.patch, args.repo, target)
-    write_json(args.out, report)
+    report = {"patch_sha256": sha256(args.patch)} | verify(args.patch, args.repo, target)
+    write_json(args.out, report | {"suite": suite.not_run("it was stopped before its end")})
     set_output(ok=str(report["ok"]).lower())
     # The verdict is written. What follows can only add to the file.
     left = SUITE_END - (time.monotonic() - start)

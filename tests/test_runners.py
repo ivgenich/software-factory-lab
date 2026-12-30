@@ -56,7 +56,7 @@ IN_PYTEST: dict[str, tuple[str, dict[str, str], list[str]]] = {
     "syntax_error": ("not_loaded", {}, []),
     "collection_error": ("not_loaded", {}, []),
     "no_tests": ("no_tests", {}, []),
-    "module_skipped": ("no_tests", {}, []),
+    "module_skipped": ("ran", {}, []),
     "stopped": ("not_finished", {}, []),
     "crash": ("not_finished", {}, []),
 }
@@ -74,7 +74,8 @@ def played(case: dict, target: dict, module: str) -> dict:
             raise OSError(name)
         return case["report"]
 
-    return jest.as_run(jest.run(module, Path("/repo"), target, lambda *_: (case["exit"] == 0, ""), read)[0])
+    with mock.patch.object(jest, "source", return_value=case.get("source", "")):
+        return jest.as_run(jest.run(module, Path("/repo"), target, lambda *_: (case["exit"] == 0, ""), read)[0])
 
 
 class Pytest(unittest.TestCase):
@@ -86,7 +87,7 @@ class Pytest(unittest.TestCase):
         self.assertEqual(run["tests"], {f"test_it.{test}": found for test, found in tests.items()})
         self.assertEqual(run.get("broken", []), [f"test_it.{test}" for test in broken])
         failed = {f"test_it.{t}" for t, found in tests.items() if found == "failed"} | set(run.get("broken", []))
-        self.assertEqual(run["failed"], failed if tests else None)
+        self.assertEqual(run["failed"], failed if tests or state == "ran" else None)
 
     def test_what_pytest_reported(self) -> None:
         cases = recorded("pytest-9.2.0")
@@ -116,7 +117,7 @@ class Pytest(unittest.TestCase):
 
     def test_a_command_that_fails_without_a_failed_test_did_not_pass(self) -> None:
         case = {"exit": 1, "report": '<testsuites><testcase classname="test_it" name="test_a"/></testsuites>'}
-        self.assertEqual(played(case, self.TARGET, "test_it.py")["state"], "not_finished")
+        self.assertEqual(played(case, self.TARGET, "test_it.py")["broken"], [evidence.COMMAND])
         self.assertEqual(played(case | {"exit": 0}, self.TARGET, "test_it.py")["state"], "ran")
 
     def test_it_runs_in_the_folder_of_the_settings(self) -> None:
@@ -151,7 +152,9 @@ class Jest(unittest.TestCase):
 
 NODE_PROJECT = os.environ.get("VITEST_PROJECT", "")  # a folder with Vitest in its node_modules, to try the real one
 VITEST = ["node_modules/.bin/vitest", "run", "--reporter=json", "--outputFile={report}", "{path}"]
-IN_VITEST: dict[str, tuple[str, dict[str, str], bool]] = {  # the last one: whether a hook failed beside a failed test
+IN_VITEST: dict[
+    str, tuple[str, dict[str, str], bool | str]
+] = {  # the last one: whether a hook failed beside a failed test
     "names": (
         "ran",
         {"top": "passed", "twice": "failed", "each 1": "passed", "each 2": "failed"}
@@ -160,10 +163,10 @@ IN_VITEST: dict[str, tuple[str, dict[str, str], bool]] = {  # the last one: whet
     ),
     "skips": (
         "ran",
-        {"ok": "passed", "skip": "skipped", "todo": "skipped", "whole x": "skipped", "fails": "passed"},
+        {"ok": "passed", "skip": "skipped", "todo": "skipped", "whole x": "skipped", "fails": "skipped"},
         False,
     ),
-    "only_skips": ("no_tests", {"skip": "skipped"}, False),
+    "only_skips": ("ran", {"skip": "skipped"}, False),
     "before_all": ("not_loaded", {}, False),
     "before_all_beside_a_failure": ("not_loaded", {"d x": "skipped", "bad": "failed"}, True),
     "after_all_beside_a_failure": ("not_loaded", {"d x": "passed", "bad": "failed"}, True),
@@ -173,9 +176,38 @@ IN_VITEST: dict[str, tuple[str, dict[str, str], bool]] = {  # the last one: whet
     "error_in_describe": ("not_loaded", {}, False),
     "no_tests": ("no_tests", {}, False),
     "empty_describe": ("no_tests", {}, False),
-    "unhandled_error": ("not_finished", {}, False),
+    "unhandled_error": ("not_loaded", {"a": "passed"}, evidence.COMMAND),
     "crash": ("not_finished", {}, False),
 }
+
+
+class Inverted(unittest.TestCase):
+    """A test that has to fail is called passed by both runners. It proves nothing about a change."""
+
+    def test_which_tests_count_as_skipped(self) -> None:
+        tests = {"adds": "passed", "d other": "passed", "bad": "failed"}
+        for source, skipped in (
+            ("test('adds', () => {})", set()),
+            ("test('failing requests fail', () => {})", set()),
+            ("test.fails('adds', () => {})", {"adds"}),
+            ('it.failing(\n  "other", () => {})', {"d other"}),
+            ("test('adds', {fails: true}, () => {})", {"adds", "d other"}),
+            ("test.failing.each([1])('adds', () => {})", {"adds", "d other"}),
+            ("const no = test.fails\nno('adds', () => {})", {"adds", "d other"}),
+            ("test.fails(`a${x}`, () => {})", {"adds", "d other"}),
+        ):
+            with self.subTest(source):
+                found = jest.without_inverted({"tests": tests}, source)["tests"]
+                self.assertEqual({name for name, state in found.items() if state == "skipped"}, skipped)
+                self.assertEqual(found["bad"], "failed")
+
+    def test_a_change_that_breaks_what_it_says_it_repairs(self) -> None:
+        def side(state: str) -> dict:
+            found = {"ran": 1, "failed": [], "tests": {"adds": state}}
+            return jest.as_run(jest.without_inverted(found, "it.fails('adds')"))
+
+        row = evidence.compare("it.test.ts", side("failed"), side("passed"), side("passed"))
+        self.assertEqual((row["evidence"], row["proven_by"]), ("none", []))
 
 
 class Vitest(unittest.TestCase):
@@ -184,7 +216,9 @@ class Vitest(unittest.TestCase):
     def same(self, run: dict, name: str) -> None:
         state, tests, hook = IN_VITEST[name]
         self.assertEqual((run["state"], run["tests"]), (state, tests))
-        failed = {test for test, found in tests.items() if found == "failed"} | ({jest.HOOKS} if hook else set())
+        failed = {test for test, found in tests.items() if found == "failed"} | (
+            {jest.HOOKS if hook is True else hook} if hook else set()
+        )
         self.assertEqual(run["failed"], failed if state == "ran" or hook else None)
 
     def test_what_vitest_reported(self) -> None:
@@ -211,7 +245,7 @@ class Vitest(unittest.TestCase):
 
         rows = [file("other/it.test.ts", "failed"), file("it.test.ts", "passed")]
         report = json.dumps({"testResults": rows, "numFailedTestSuites": 1})
-        self.assertEqual(played({"exit": 1, "report": report}, self.TARGET, "it.test.ts")["state"], "not_finished")
+        self.assertEqual(played({"exit": 1, "report": report}, self.TARGET, "it.test.ts")["broken"], [evidence.COMMAND])
         run = played({"exit": 1, "report": report}, self.TARGET, "other/it.test.ts")
         self.assertEqual((run["state"], run["failed"]), ("ran", {"other/it.test.ts"}))
         self.assertEqual(played({"exit": 0, "report": report}, self.TARGET, "t.test.ts")["state"], "not_finished")

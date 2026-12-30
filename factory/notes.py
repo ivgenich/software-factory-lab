@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from factory import gate, publish
-from factory.common import load_target, set_output, show, spent, write_json
+from factory.common import load_target, set_output, sha256, show, spent, write_json
 
 MAX_LESSONS = 3
 MAX_LESSON = 300
@@ -115,7 +115,8 @@ def main() -> None:
         answer = publish.read(args.answer)
         found = read_lessons(answer) if args.step == "read-lessons" else read_release_note(answer)
         show(json.dumps(found, indent=2, ensure_ascii=False))
-        write_json(args.out, found)
+        judged = args.run if args.step == "read-lessons" else publish.pick(args.run)
+        write_json(args.out, found | {"patch_sha256": sha256(judged / "change.patch")})
         if args.step == "read-lessons":
             set_output(lessons=str(len(found["lessons"])))
 

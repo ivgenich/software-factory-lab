@@ -16,7 +16,6 @@ git's own hash of the file, so `git cat-file -p HASH` in its repository shows it
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 import os
@@ -25,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from factory import publish
-from factory.common import ROOT, git, settings_dir, stop, write_json
+from factory.common import ROOT, git, settings_dir, sha256, stop, write_json
 from factory.review import REVIEW_FAILED, judged
 
 FORMAT = 1
@@ -126,14 +125,14 @@ def checked(verify: dict[str, Any]) -> dict[str, Any]:
 
 def reviewed(run: Path, job: str | None) -> dict[str, Any] | None:
     """The reviewer's outcome and the state of each finding, None when it did not run."""
-    found = publish.read(run / "review.json")
+    found = publish.about("review.json", run)
     if not found:
         return {"outcome": REVIEW_FAILED, "findings": None} if job == "failure" else None
     outcome, _ = judged(found)
     if outcome == REVIEW_FAILED:
         return {"outcome": outcome, "findings": None}
     first, after = (
-        {row["finding"]: word(row["state"]) for row in publish.read(folder / "proof.json").get("findings", [])}
+        {row["finding"]: word(row["state"]) for row in publish.about("proof.json", folder).get("findings", [])}
         for folder in (run, run / "repair")
     )
     return {
@@ -177,10 +176,10 @@ def preview(run: Path, name: str) -> dict[str, Any]:
         "base_commit": word(started.get("base_sha")),
         "outcome": outcome,
         "reasons": reasons,
-        "patch_sha256": hashlib.sha256((chosen / "change.patch").read_bytes()).hexdigest() if action == "pr" else None,
+        "patch_sha256": sha256(chosen / "change.patch") if action == "pr" else None,
         "change_of": ("repair" if chosen != run else "coder") if (chosen / "change.patch").exists() else None,
         "repairs": repairs(run, jobs.get("repair")),
-        **checked(publish.read(chosen / "verify.json")),
+        **checked(publish.about("verify.json", chosen)),
         "review": reviewed(run, jobs.get("review")),
         "approval": "not_needed" if action == "none" else "not_given" if env.get("ASK") else "not_asked",
         "publication": "not_published",
