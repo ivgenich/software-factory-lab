@@ -63,10 +63,10 @@ The settings that come with this repository are for one target, `coach-mcp-for-g
 | intake | Reads the issue, the owner's comments and what an earlier run asked, picks the branch to start from: the newest one that fits `base_branch_pattern` and has no tag yet | none | no |
 | check | Free: runs the target's setup, one of its test modules and all of its checks on its own code. If one fails, every change would fail too, so no agent starts and the page of the run says why | none | no |
 | classify | One question to a small model without tools: what kind of issue is this? A duplicate of an open issue ends the run with one comment, a reply that only says thanks ends it without one | Claude API key | no |
-| triage | An agent without an edit tool looks whether there is something to do and whether it is clear. If not, the run ends with one comment | Claude API key | no |
+| triage | Runs beside `classify`. An agent without an edit tool looks whether there is something to do and whether it is clear. If not, the run ends with one comment | Claude API key | no |
 | build | One agent writes a proof test and the fix; its changes become a patch | Claude API key | no |
 | verify | Only for a change the coder calls done. Checks the patch, runs its tests on the old and the new code, then the linters, all shut in without network and away from the script that judges them. A change that passed is then broken on purpose, to see [what its tests do not notice](experiments/007/README.md); that is only information | none | no |
-| review | A second agent tries to break a change that passed. It sees the issue and the change, not what the coder says. For each problem that must be repaired it writes a test | Claude API key | no |
+| review | Starts beside `verify`, so it is paid for even when the checks then fail. Runs the gate first; then a second agent tries to break the change. Its verdict counts only for a change that passed. It sees the issue and the change, not what the coder says. For each problem that must be repaired it writes a test | Claude API key | no |
 | prove | Runs the reviewer's tests on the change: does each problem really [show up](experiments/008/README.md)? After a repair they run again | none | no |
 | repair | Only when the reviewer showed a problem: the coder gets the findings once, and `verify` runs again | Claude API key | no |
 | release-note | An agent that can only read files says in plain words what users will notice, or that they will notice nothing | Claude API key | no |
@@ -201,6 +201,8 @@ Start it without an issue number first: that only checks the settings and costs 
 - `code_suffixes` says which files are code (`.py` if missing): the proof puts these back to see the new tests fail.
 - `suite_minutes` (10 if missing, at most 15, 0 turns it off): after a change passed, every module that `test_paths` fits runs without
   and with the change, this long at most for each. The pull request names what fails now and did not before, and then says NEEDS_REVIEW. It stops nothing.
+- `triage_setup: false` starts triage without the target's `setup`. That saves its time in each run, but triage can then only read the
+  code and not try it. [Experiment 3](experiments/003/README.md) measured triage with the setup.
 - The breaks on purpose know only Python. For other languages the pull request says that this was not measured.
 
 ## Limits

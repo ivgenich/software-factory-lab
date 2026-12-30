@@ -116,10 +116,9 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
   # A short look before the dear one: is there something to do here, and is it clear what? It cannot change a file.
+  # It starts beside the classifier: both are cheap, and the coder waits for both.
   triage:
-    needs: [intake, check, classify]
-    # A classifier that broke down is no reason to stop.
-    if: ${{ !cancelled() && needs.intake.result == 'success' && needs.check.result == 'success' && needs.classify.outputs.next != 'stop' }}
+    needs: [intake, check]
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -135,9 +134,9 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
   build:
-    needs: [intake, check, triage]
-    # No answer from triage is no reason to stop: the coder can still say no by itself.
-    if: ${{ !cancelled() && needs.check.result == 'success' && needs.triage.result != 'skipped' && (needs.triage.outputs.decision == 'go' || needs.triage.outputs.decision == '') }}
+    needs: [intake, check, classify, triage]
+    # No answer from the classifier or from triage is no reason to stop: the coder can still say no by itself.
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.classify.outputs.next != 'stop' && needs.triage.result != 'skipped' && (needs.triage.outputs.decision == 'go' || needs.triage.outputs.decision == '') }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -168,11 +167,13 @@ jobs:
       sha: ${{ needs.intake.outputs.base_sha }}
       python: ${{ needs.intake.outputs.python }}
 
-  # A second agent tries to break a change that passed. What it finds goes back to the coder once, and the pull request
+  # A second agent tries to break the change. It starts beside `verify` to save time, so its cost is lost when the checks
+  # fail. It runs the gate itself first, and what it says counts only for a change that passed. What it finds goes back to
+  # the coder once, and the pull request
   # then says NEEDS_REVIEW. Without a usable answer this job is red and nothing is published.
   review:
-    needs: [intake, check, verify]
-    if: ${{ !cancelled() && needs.check.result == 'success' && needs.verify.outputs.ok == 'true' }}
+    needs: [intake, check, build]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.build.outputs.status == 'done' }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -189,8 +190,8 @@ jobs:
 
   # A script runs the reviewer's own tests. It drops no finding: it only says which ones a test shows.
   prove:
-    needs: [intake, review]
-    if: ${{ !cancelled() && needs.review.outputs.verdict == 'reject' }}
+    needs: [intake, verify, review]
+    if: ${{ !cancelled() && needs.verify.outputs.ok == 'true' && needs.review.outputs.verdict == 'reject' }}
     uses: ./.github/workflows/prove.yml
     permissions:
       contents: read
@@ -203,8 +204,8 @@ jobs:
       python: ${{ needs.intake.outputs.python }}
 
   repair:
-    needs: [intake, check, review, prove]
-    if: ${{ !cancelled() && needs.check.result == 'success' && needs.review.outputs.verdict == 'reject' }}
+    needs: [intake, check, verify, review, prove]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.verify.outputs.ok == 'true' && needs.review.outputs.verdict == 'reject' }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -270,7 +271,7 @@ jobs:
   # The checks passed and the reviewer still found something: what would have caught it earlier?
   lessons:
     needs: [intake, check, verify, review, repair, verify-repair]
-    if: ${{ !cancelled() && needs.check.result == 'success' && needs.review.outputs.verdict == 'reject' }}
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.verify.outputs.ok == 'true' && needs.review.outputs.verdict == 'reject' }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read

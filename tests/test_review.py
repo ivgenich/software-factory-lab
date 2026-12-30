@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_factory as base  # noqa: E402
 
 from factory import review  # noqa: E402
-from factory.common import ROOT  # noqa: E402
+from factory.common import ROOT, load_target  # noqa: E402
 
 FOUND = {
     "severity": "blocking",
@@ -40,6 +40,16 @@ class Review(base.Repo):
         self.assertNotIn("Solve issue", task)
         staged = base.sh(self.repo, "diff", "--cached", "--name-only", "HEAD").split()
         self.assertEqual(staged, ["ext/calc.py", "ext/tests/test_calc.py"])
+
+    def test_the_gate_decides_before_the_reviewer_reads_a_change(self) -> None:
+        target = load_target("coach-mcp-for-garmin")
+        good = self.patch({"ext/calc.py": base.NEW, "ext/tests/test_calc.py": base.TEST})
+        self.assertIn("Title: x", review.prepare(self.repo, good, "Solve\nTitle: x\n", target))
+        base.sh(self.repo, "reset", "-q", "--hard")
+        for path in (".github/workflows/x.yml", ".factory/x.md"):
+            with self.subTest(path), self.assertRaisesRegex(SystemExit, "did not start, because the gate refused"):
+                review.prepare(self.repo, self.patch({"ext/calc.py": base.NEW, path: "x"}), "Solve\nTitle: x\n", target)
+            base.sh(self.repo, "reset", "-q", "--hard")
 
     def test_the_repair_gets_the_change_and_only_what_blocks(self) -> None:
         patch = self.patch({"ext/calc.py": base.NEW})
@@ -123,6 +133,9 @@ class Review(base.Repo):
         jobs = dict(re.findall(r"^  ([a-z-]+):\n((?:(?:    .*)?\n)+)", line, re.MULTILINE))
         for job in ("prove", "repair", "lessons"):
             self.assertIn("needs.review.outputs.verdict == 'reject' }}", jobs[job])
+            # The review does not wait for the checks, so what follows it has to ask for both.
+            self.assertIn("&& needs.verify.outputs.ok == 'true' &&", jobs[job])
+            self.assertRegex(jobs[job], r"    needs: \[.*\bverify\b")
         self.assertIn("needs.review.outputs.verdict != ''", jobs["release-note"])
         self.assertIn("if: ${{ !cancelled() && needs.intake.result == 'success' }}", jobs["preview"])
 

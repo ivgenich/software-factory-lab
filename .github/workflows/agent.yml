@@ -78,7 +78,7 @@ jobs:
       - name: Its languages
         id: tools
         run: |
-          jq -r '"node=\(.node // "")"' "${TARGET_DIR:-factory/targets}/$TARGET.json" >>"$GITHUB_OUTPUT"
+          jq -r '"node=\(.node // "")", "triage_setup=\(.triage_setup != false)"' "${TARGET_DIR:-factory/targets}/$TARGET.json" >>"$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ steps.tools.outputs.node != '' }}
         with:
@@ -104,7 +104,7 @@ jobs:
       # From here on this machine holds code of others: the target's packages, in the folder of its Python. They were
       # installed shut in, and only the agent's sandbox may run them. The steps below use the system's own Python.
       - name: What the target's checks need
-        if: ${{ !contains(fromJSON('["classify", "release-note", "lessons"]'), inputs.role) }}
+        if: ${{ !contains(fromJSON('["classify", "release-note", "lessons"]'), inputs.role) && (inputs.role != 'triage' || steps.tools.outputs.triage_setup == 'true') }}
         env:
           TARGET_PYTHON: ${{ steps.python.outputs.python-path }}
         run: |
@@ -148,8 +148,8 @@ jobs:
             PYTHONPATH=factory /usr/bin/python3 -m factory.notes "$ROLE" --target "$TARGET" --repo target --run change \
               --issue intake/task.md --out task.md
           else
-            PYTHONPATH=factory /usr/bin/python3 -m factory.review "$ROLE" --repo target --patch change/change.patch \
-              --issue intake/task.md --review change/review.json --proof change/proof.json --out task.md
+            PYTHONPATH=factory /usr/bin/python3 -m factory.review "$ROLE" --target "$TARGET" --repo target \
+              --patch change/change.patch --issue intake/task.md --review change/review.json --proof change/proof.json --out task.md
           fi
       - name: The agent
         id: agent
@@ -166,7 +166,8 @@ jobs:
             factory/agent/run.sh "$TARGET" target task.md answer.json
       - name: Its verdict
         id: read
-        if: ${{ !cancelled() && inputs.role == 'reviewer' }}
+        # Not when the gate refused the change: then the reviewer never started, and cost nothing.
+        if: ${{ !cancelled() && inputs.role == 'reviewer' && steps.agent.outcome != 'skipped' }}
         run: PYTHONPATH=factory /usr/bin/python3 -m factory.review read --answer answer.json --patch change/change.patch --out out/review.json
       - name: The kind of the issue
         id: classify

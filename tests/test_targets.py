@@ -52,6 +52,7 @@ class Settings(unittest.TestCase):
             ({"test_command": ["python", "-m", "pytest", "{name}"]}, "`test_format` has to be pytest"),
             ({"test_command": ["node_modules/.bin/vitest", "run", "{name}"]}, "`test_format` has to be vitest"),
             ({"test_format": "mocha", "test_cwd": None}, "it has to be unittest or pytest or jest or vitest"),
+            ({"triage_setup": "no"}, "`triage_setup` has to be true or false"),
             ({"suite_minutes": 16}, "suite_minutes"),
             ({"suite_minutes": True}, "suite_minutes"),
         ):
@@ -230,6 +231,11 @@ class Line(unittest.TestCase):
                 # Without an `if`, a job runs only when all it needs passed. !cancelled() takes that away.
                 self.assertTrue(not condition or "&& needs.check.result == 'success' &&" in condition[0], condition)
                 self.assertNotIn("||", condition[0].partition("needs.check.result")[0] if condition else "")
+
+    def test_the_coder_waits_for_the_classifier_and_triage_which_start_together(self) -> None:
+        self.assertEqual(self.needs("classify"), self.needs("triage"))
+        self.assertLessEqual({"classify", "triage"}, set(self.needs("build")))
+        self.assertIn("needs.classify.outputs.next != 'stop'", self.jobs["build"])
 
     def test_the_check_is_free_and_looks_at_the_commit_of_the_run(self) -> None:
         check = self.jobs["check"]

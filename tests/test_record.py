@@ -156,6 +156,12 @@ class Record(Repo):
         self.assertEqual(got["agents"]["reviewer"]["ended"], "error_max_budget_usd")
         self.assertIsNone(got["patch_sha256"])
 
+    def test_a_change_the_gate_refused_was_not_reviewed(self) -> None:
+        self.built({"ok": False, "gate": [TEXT], "proof": [], "checks": []})
+        self.jobs |= {"review": "failure"}  # its script stops when the gate refuses, before the agent starts
+        got = self.record()
+        self.assertEqual((got["review"], got["cost_missing"]), (None, []))
+
     def test_a_stop_before_the_coder(self) -> None:
         said = {"decision": "needs_info", "reason": TEXT, "question": TEXT}
         self.write("triage", triage.read(answer(**USED) | {"structured_output": said}))

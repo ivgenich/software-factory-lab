@@ -103,6 +103,8 @@ def wrong_settings(target: dict[str, Any]) -> list[str]:
     minutes = target.get("suite_minutes", 0)
     if type(minutes) is not int or not 0 <= minutes <= 15:
         found.append("`suite_minutes` has to be a whole number from 0 to 15")
+    if not isinstance(target.get("triage_setup", True), bool):
+        found.append("`triage_setup` has to be true or false")
     if not target["test_paths"]:
         found.append("`test_paths` is empty")
     words = " ".join(map(str, target["test_command"]))

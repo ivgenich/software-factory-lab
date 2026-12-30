@@ -163,7 +163,12 @@ def preview(run: Path, name: str) -> dict[str, Any]:
     chosen = publish.published_change(run)
     agents = {role: agent(run / file, prompt) for role, (_, file, prompt) in AGENTS.items()}
     costs = {role: found and found["cost_usd"] for role, found in agents.items()}
-    ran = [role for role, found in agents.items() if found or jobs.get(AGENTS[role][0]) in ("failure", "cancelled")]
+    ends = dict(jobs)
+    if publish.about("verify.json", run).get(
+        "gate"
+    ):  # the reviewer's job asks the gate, too, and stops before its agent
+        ends["review"] = "skipped"
+    ran = [role for role, found in agents.items() if found or ends.get(AGENTS[role][0]) in ("failure", "cancelled")]
     known = [cost for cost in costs.values() if cost is not None]
     files = ARTIFACTS | {role: file for role, (_, file, _) in AGENTS.items()}
     settings = {kind: version(settings_dir() / f"{name}.{kind}") for kind in ("json", "md", "lessons.md")}
@@ -180,7 +185,7 @@ def preview(run: Path, name: str) -> dict[str, Any]:
         "change_of": ("repair" if chosen != run else "coder") if (chosen / "change.patch").exists() else None,
         "repairs": repairs(run, jobs.get("repair")),
         **checked(publish.about("verify.json", chosen)),
-        "review": reviewed(run, jobs.get("review")),
+        "review": reviewed(run, ends.get("review")),
         "approval": "not_needed" if action == "none" else "not_given" if env.get("ASK") else "not_asked",
         "publication": "not_published",
         "pull_request": None,
