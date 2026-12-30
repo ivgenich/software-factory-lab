@@ -1,0 +1,10 @@
+# Temporary, on this branch only: the way of the install guide, tried on this repository itself. No AI.
+name: Try start
+on:
+  push:
+    branches: [claude/try-start]
+permissions: {}
+jobs:
+  start:
+    uses: ivgenich/software-factory-lab/.github/workflows/start.yml@eb2d1a6b8176d0e0c09c6a2e7c607d443f39db2c
+    permissions: {contents: write}
