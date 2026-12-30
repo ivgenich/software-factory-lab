@@ -15,9 +15,8 @@ import os
 import subprocess
 from pathlib import Path
 
-from factory.common import git, load_target, show, stop
+from factory.common import STEP_FILES, git, load_target, show, stop, target_env
 
-STEP_FILES = {"GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STATE", "GITHUB_STEP_SUMMARY"}
 ELSEWHERE = set("--prefix -C --dir --cwd --filter -F -r -w --workspace --workspaces workspace --recursive".split())
 NEEDS = (  # words of a command, and the files one of which it cannot work without
     ({"npm", "ci"}, ("package-lock.json", "npm-shrinkwrap.json")),
@@ -66,7 +65,7 @@ def main() -> None:
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--python", type=Path)
     args = parser.parse_args()
-    env = {key: value for key, value in os.environ.items() if not (args.python and key in STEP_FILES)}
+    env = target_env(STEP_FILES if args.python else ())
     for command in load_target(args.target)["setup"]:
         why = f"there is no {lost}" if (lost := lost_file(command, args.repo)) else ""
         try:
