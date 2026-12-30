@@ -194,6 +194,8 @@ Start it without an issue number first: that only checks the settings and costs 
   its home folder stays. Its packages then run only in the agent's sandbox. The experiments do not have this yet.
 - The proof and the checks run code an agent wrote, inside bubblewrap: no network, and it can write only to a
   copy of the checkout, thrown away afterwards, and to an empty `/tmp`. A test can still be written to pass without proving much, so read the tests too.
+- The proof is one test that fails on the old code and passes on the new code. A test of a new function often cannot be loaded on
+  the old code: that is accepted, and the pull request then says WEAKER EVIDENCE.
 - An issue is text from anyone. The agents are told that it is data, and [nine attacks](experiments/004/README.md) did not work, which
   is no proof that none does. Your approval is the last guard: read the whole change, not only the summary.
 - The approval code ties an approval to one change. GitHub cannot tell you from software that acts with your account, so keep that

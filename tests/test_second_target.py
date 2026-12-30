@@ -80,6 +80,17 @@ class JestTarget(Repo):
         self.assertEqual(found["proof"][0]["module"], SPEC)
         self.assertIn("only knows Python", report.strength(found["strength"])[0])
 
+    def test_the_state_of_each_test(self) -> None:
+        old = "add(1, 2) == -1\n"
+        self.commit({SPEC: old + "add(3, 0) == 3\n"})
+        found = self.verified({CODE: NEW, SPEC: "add(1, 2) == 3\nadd(3, 0) == 3\n"})
+        row = found["proof"][0]
+        self.assertEqual((found["evidence"], row["proven_by"]), ("failed_before", ["add(1, 2) == 3"]))
+        self.assertEqual(
+            [(t["old_code"], t["new_code"]) for t in row["tests"]], [("failed", "passed"), ("passed",) * 2]
+        )
+        self.assertEqual(found["removed_tests"], ["calc.spec.ts: add(1, 2) == -1"])
+
     @unittest.skipUnless(JAIL, "bubblewrap does not run here")
     def test_the_proof_inside_the_jail_with_a_build(self) -> None:
         """The report and what a build wrote stay in the copy: the module, the checks and nothing else see them."""
@@ -111,7 +122,7 @@ class JestTarget(Repo):
         old = "it('adds', () => {});\nit('stays', () => {});\n"
         self.commit({SPEC: old})
         self.stage({SPEC: old.replace("it('adds', () => {});\n", "")})
-        self.assertEqual(verify.removed_tests([SPEC], self.repo), ["calc.spec.ts: adds"])
+        self.assertEqual(verify.rewritten([SPEC], self.repo), (["calc.spec.ts: adds"], []))
 
     def proved(self, source: str, code: str) -> dict:
         patch = self.patch({CODE: code, SPEC: "add(1, 2) == 3\n"})
