@@ -13,6 +13,10 @@ on:
       sha: {type: string, required: true}
       python: {type: string, required: true}
       budget_usd: {type: string, required: true}
+      shares:
+        description: Every agent's share as JSON, for one that also gets what the agents before it left
+        type: string
+        default: ""
     secrets:
       ANTHROPIC_API_KEY: {required: true}
     outputs:
@@ -138,6 +142,35 @@ jobs:
         with:
           name: repair-checked
           path: change/repair
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ inputs.shares != '' }}
+        continue-on-error: true
+        with:
+          name: classify
+          path: spent
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ inputs.shares != '' }}
+        continue-on-error: true
+        with:
+          name: triage
+          path: spent
+      - name: What it may spend
+        id: money
+        env:
+          OWN: ${{ inputs.budget_usd }}
+          SHARES: ${{ inputs.shares }}
+        run: |
+          before=()
+          if [ -n "$SHARES" ]; then
+            share() { jq -r --arg name "$1" '.[$name]' <<<"$SHARES"; }
+            before=("spent/classify.json=$(share classify)" "spent/triage.json=$(share triage)")
+            if [ "$ROLE" = repair ]; then
+              before+=("change/cost.json=$(share coder)" "change/review.json=$(share reviewer)")
+            fi
+          fi
+          usd=$(PYTHONPATH=factory /usr/bin/python3 -m factory.budget --own "$OWN" --before "${before[@]}")
+          echo "up to \$$usd"
+          echo "usd=$usd" >>"$GITHUB_OUTPUT"
       - name: Its task
         run: |
           if [ "$ROLE" = coder ] || [ "$ROLE" = triage ]; then
@@ -157,7 +190,7 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PROMPT: ${{ inputs.role == 'repair' && 'coder' || inputs.role }}
-          BUDGET_USD: ${{ inputs.budget_usd }}
+          BUDGET_USD: ${{ steps.money.outputs.usd }}
           EFFORT: ${{ contains(fromJSON('["release-note", "lessons"]'), inputs.role) && 'low' || 'medium' }}
           TARGET_PYTHON: ${{ steps.python.outputs.python-path }}
         # The agent's commands find the target's Python first, and its other programs last: none stands in for git or bash.

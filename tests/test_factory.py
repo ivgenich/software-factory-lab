@@ -122,7 +122,8 @@ class Gate(Repo):
         self.assertIn("was deleted", self.problems({"ext/tests/test_old.py": None, "ext/tests/test_calc.py": TEST}))
 
     def test_too_big(self) -> None:
-        self.assertIn("files changed", self.problems({f"ext/tests/test_{i}.py": "x\n" for i in range(11)}))
+        many = load_target("coach-mcp-for-garmin")["max_files"] + 1
+        self.assertIn("files changed", self.problems({f"ext/tests/test_{i}.py": "x\n" for i in range(many)}))
         self.assertIn("lines changed", self.problems({"ext/tests/test_calc.py": "x\n" * 601}))
 
     def test_what_hides_from_a_reader(self) -> None:

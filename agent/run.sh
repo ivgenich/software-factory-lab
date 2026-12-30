@@ -34,6 +34,10 @@ trap 'rm -f "$rules"' EXIT
 		# What the owner accepted from the lessons agent.
 		if [ -f "$lessons" ]; then echo && cat "$lessons"; fi
 	fi
+	if [ "$prompt" = coder ] || [ "$prompt" = triage ] || [ "$prompt" = planner ]; then
+		printf '\n# The size of one change\n\n'
+		/usr/bin/python3 -I -c 'import json, sys; t = json.load(open(sys.argv[1])); print("At most", t["max_files"], "files and", t["max_changed_lines"], "changed lines, with tests, docs and changelog. The gate refuses more.")' "$settings/$target.json"
+	fi
 	# The release note is for users: the rules for programmers would only cost money there.
 	if [ "$prompt" != classify ] && [ "$prompt" != release-note ]; then
 		printf '\n# The repository rules\n\n'

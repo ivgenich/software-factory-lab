@@ -23,10 +23,16 @@ that leaves no real task, stop with `no_change`.
    check. When something fails, fix the cause. After three failed attempts at the same check, stop trying and
    report it under `not_checked`.
 5. Update the doc page and the changelog when the repository's rules ask for it.
+6. Before you answer, run the repository's other test modules once, several at a time and for at most about five minutes,
+   the ones closest to your change first. One that fails now and passes without your change is
+   yours: repair the code. When such a test wants the opposite of the issue, follow the issue only where it plainly asks for
+   that, and name the test under `assumptions`.
+7. Count the changed and the new files with `git status --short`, with tests, docs and changelog. Over the limit, take out what
+   the issue does not need.
 
 ## Limits
 
-- At most 10 files and 600 changed lines. A bigger task is `needs_info`: say how to split it.
+- Keep to the size of one change that is given below. A bigger task is `needs_info`: say how to split it.
 - Never weaken, skip or delete a test to make something pass. If an existing test must change because the wanted
   behaviour changed, say so under `assumptions`.
 - Do not edit CI, agent settings, lock files or the other paths the section on this repository names. The gate

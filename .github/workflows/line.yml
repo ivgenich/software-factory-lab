@@ -57,6 +57,7 @@ jobs:
       reviewer_usd: ${{ steps.budget.outputs.reviewer }}
       repair_usd: ${{ steps.budget.outputs.repair }}
       notes_usd: ${{ steps.budget.outputs.notes }}
+      shares: ${{ steps.budget.outputs.shares }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,7 +81,10 @@ jobs:
         name: 2 % classifier, 10 % triage, 35 % coder, 30 % reviewer, 13 % repair, 5 % each for the release note and the lessons
         env:
           BUDGET: ${{ inputs.budget_usd }}
-        run: awk -v b="$BUDGET" 'BEGIN { printf "classify=%.2f\ntriage=%.2f\ncoder=%.2f\nreviewer=%.2f\nrepair=%.2f\nnotes=%.2f\n", b * 0.02, b * 0.1, b * 0.35, b * 0.3, b * 0.13, b * 0.05 }' >>"$GITHUB_OUTPUT"
+        # The coder and the repair also get what the agents before them left: see factory/budget.py.
+        run: |
+          awk -v b="$BUDGET" 'BEGIN { printf "classify=%.2f\ntriage=%.2f\ncoder=%.2f\nreviewer=%.2f\nrepair=%.2f\nnotes=%.2f\n", b * 0.02, b * 0.1, b * 0.35, b * 0.3, b * 0.13, b * 0.05 }' | tee shares >>"$GITHUB_OUTPUT"
+          echo "shares=$(jq -Rcn '[inputs | split("=") | {(.[0]): .[1]}] | add' <shares)" >>"$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: intake
@@ -143,6 +147,7 @@ jobs:
     with:
       role: coder
       budget_usd: ${{ needs.intake.outputs.coder_usd }}
+      shares: ${{ needs.intake.outputs.shares }}
       target: ${{ inputs.target }}
       own_settings: ${{ inputs.own_settings }}
       repo: ${{ needs.intake.outputs.repo }}
@@ -212,6 +217,7 @@ jobs:
     with:
       role: repair
       budget_usd: ${{ needs.intake.outputs.repair_usd }}
+      shares: ${{ needs.intake.outputs.shares }}
       target: ${{ inputs.target }}
       own_settings: ${{ inputs.own_settings }}
       repo: ${{ needs.intake.outputs.repo }}
