@@ -155,8 +155,8 @@ jobs:
     with:
       target: NAME
       own_settings: true
-      issue: ${{ inputs.issue }}
-      budget_usd: ${{ inputs.budget_usd }}
+      issue: ${{ fromJSON(inputs.issue) }} # the form gives text, and line.yml wants a number
+      budget_usd: ${{ fromJSON(inputs.budget_usd) }}
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```

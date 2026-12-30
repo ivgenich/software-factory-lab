@@ -57,6 +57,13 @@ class Settings(unittest.TestCase):
             listed = re.findall(r"options: \[(.+)\]", (FLOWS / name).read_text())
             self.assertEqual(sorted(listed[0].split(", ")), TARGETS, name)
 
+    def test_numbers_from_the_form_reach_the_line_as_numbers(self) -> None:
+        # The form gives text. GitHub then never starts the called workflow, and says nothing.
+        for name in (FLOWS / "factory.yml", common.ROOT / "README.md"):
+            for key in ("issue", "budget_usd"):
+                with self.subTest(f"{name.name} {key}"):
+                    self.assertIn(f"      {key}: ${{{{ fromJSON(inputs.{key}) }}}}", name.read_text())
+
     def test_one_version_of_claude_code(self) -> None:
         found = {v for p in FLOWS.glob("*.yml") for v in re.findall(r'CLAUDE_CODE_VERSION: "(.+)"', p.read_text())}
         self.assertEqual(len(found), 1, found)
