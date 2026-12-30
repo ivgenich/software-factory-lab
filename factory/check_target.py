@@ -26,7 +26,7 @@ def failures(repo: Path, target: dict[str, Any]) -> list[str]:
     found = []
     if not (repo / target["rules_file"]).is_file():
         found.append(f"`rules_file`: there is no {target['rules_file']}")
-    if not (repo / target["test_cwd"]).is_dir():
+    if target.get("test_format") != "jest" and not (repo / target["test_cwd"]).is_dir():
         return [*found, f"`test_cwd`: there is no folder {target['test_cwd']}"]
     modules = [name for name in git("ls-files", cwd=repo).splitlines() if matches(name, target["test_paths"])]
     if not modules:

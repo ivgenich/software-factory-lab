@@ -11,6 +11,7 @@ from typing import Any
 from factory.common import git
 from factory.report import code
 
+ALWAYS_FORBIDDEN = [".github/**", ".factory/**"]  # what decides about a change may not be part of it
 MAX_LINE = 2_000  # characters; a longer one hides what is at its end
 MAX_BYTES = 200_000
 REGULAR_MODES = {"000000", "100644", "100755"}
@@ -56,7 +57,9 @@ def problems(files: list[dict[str, Any]], added_text: str, target: dict[str, Any
         found.append(f"{total} lines changed, the limit is {target['max_changed_lines']}")
     for file in files:
         path = file["path"]
-        if matches(path, target["forbidden_paths"]) and not matches(path, target["allowed_exceptions"]):
+        if matches(path, [*ALWAYS_FORBIDDEN, *target["forbidden_paths"]]) and not matches(
+            path, target["allowed_exceptions"]
+        ):
             found.append(f"{code(path)} may not be changed by the factory")
         if {file["old"], file["new"]} - REGULAR_MODES:
             found.append(f"{code(path)} is a link or a submodule")

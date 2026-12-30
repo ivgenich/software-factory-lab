@@ -18,10 +18,10 @@ A dry run of the whole line on another issue [cost $0.74](https://github.com/ivg
 
 What your repository has to be today:
 
-- **Public.** The first job reads it without a key of yours, and the logs of a run here, with the whole change in them, are as
-  public as this repository.
-- **Python 3.12 or later, with tests that print what `unittest` prints**, in a folder `tests` inside another folder, such as
-  `app/tests/test_*.py`. The proof reads that output. pytest's is not understood.
+- **Public**, when it runs here: the first job reads it without a key of yours, and the logs of a run, with the whole change in
+  them, are as public as this repository. [A private one](#a-private-target) runs the same jobs in its own Actions.
+- **Python 3.12 or later, with tests that print what `unittest` prints**, or [Node.js with Jest](#another-kind-of-target). The proof
+  reads that output. pytest's is not understood.
 - With a file of rules for agents (`AGENTS.md` or another name). It can be short.
 
 The settings that come with this repository are for one target, `coach-mcp-for-garmin`. To use yours:
@@ -116,6 +116,7 @@ experiment 2, and publishes nothing.
 
 ## Folders
 
+- `.github/workflows/line.yml`: the jobs from `intake` to `preview`; `factory.yml` adds the ones that write.
 - `targets/`: one `.json` (settings) and one `.md` (notes for the agent) for each target repository. A mistake in the settings stops a
   run before it costs money.
 - `agent/`: the agent's instructions, its sandbox settings, the form of its answer, and `run.sh`.
@@ -125,6 +126,51 @@ experiment 2, and publishes nothing.
   workflow, which has no key to any target.
 - `docs/`: the template for a new target.
 - `tests/`: `python3 -B -m unittest discover -s tests`. Every pull request runs them, with `ruff`.
+
+## A private target
+
+The logs, the preview and the artifacts of a run here are public. A private repository therefore runs the same jobs in its own
+Actions, and nothing of it reaches this one. It needs its settings in `.factory/NAME.json` and `.factory/NAME.md` on its base branch,
+its own secret `ANTHROPIC_API_KEY`, and this workflow:
+
+```yaml
+name: Software factory
+on:
+  workflow_dispatch:
+    inputs:
+      issue: {type: number, default: 0}
+      budget_usd: {type: number, default: 3}
+permissions: {}
+jobs:
+  check: # free: do the settings, the setup and the checks work on the code as it is?
+    if: ${{ inputs.issue == 0 }}
+    uses: ivgenich/software-factory-lab/.github/workflows/check-target.yml@COMMIT
+    permissions: {contents: read}
+    with: {target: NAME, own_settings: true}
+  line:
+    if: ${{ inputs.issue != 0 }}
+    uses: ivgenich/software-factory-lab/.github/workflows/line.yml@COMMIT
+    permissions: {contents: read, issues: read}
+    with:
+      target: NAME
+      own_settings: true
+      issue: ${{ inputs.issue }}
+      budget_usd: ${{ inputs.budget_usd }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+Start it without an issue number first: that only checks the settings and costs nothing. A run ends at the preview: it shows the pull request and opens none. No change may touch `.factory/` or `.github/`.
+
+## Another kind of target
+
+- `"base_branch_pattern": "^main$"` starts from one fixed branch instead of a release candidate.
+- `node` installs that version of Node.js, next to Python.
+- `test_format: "jest"` reads Jest's own report. `test_command` then holds `{report}` and `{path}`, and runs in the package of the
+  test, so a monorepo works. `review_test_name` is the file name of the reviewer's tests; they go beside the first test the change touches.
+- `test_build` runs before the tests each time the code changes, for packages that others read compiled.
+- `code_suffixes` says which files are code (`.py` if missing): the proof puts these back to see the new tests fail.
+- The breaks on purpose know only Python. For other languages the pull request says that this was not measured.
 
 ## Limits
 

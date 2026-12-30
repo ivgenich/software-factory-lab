@@ -38,6 +38,7 @@ SETTINGS: dict[str, type] = {
     "test_cwd": str,
     "checks": list,
 }
+JEST: dict[str, type] = {"node": str, "review_test_name": str, "code_suffixes": list}
 
 
 def visible(text: str) -> str:
@@ -55,10 +56,11 @@ def stop(why: str) -> NoReturn:
 
 def wrong_settings(target: dict[str, Any]) -> list[str]:
     """What is missing or cannot work in a target's settings."""
+    jest = target.get("test_format") == "jest"
     found = [
         f"`{key}` is missing or is not a {kind.__name__}"
-        for key, kind in SETTINGS.items()
-        if not isinstance(target.get(key), kind)
+        for key, kind in (SETTINGS | JEST if jest else SETTINGS).items()
+        if not isinstance(target.get(key), kind) and not (jest and key == "test_cwd")
     ]
     if found:
         return found
@@ -71,26 +73,33 @@ def wrong_settings(target: dict[str, Any]) -> list[str]:
     version = re.fullmatch(r"3\.(\d+)", target["python"])
     if not version or int(version[1]) < 12:
         found.append("`python` has to be 3.12 or later: the factory's own scripts run on it too")
-    for key in ("setup", "checks"):
-        if not all(isinstance(c, list) and c and all(isinstance(part, str) for part in c) for c in target[key]):
+    for key in ("setup", "checks", "test_build"):
+        if not all(isinstance(c, list) and c and all(isinstance(p, str) for p in c) for c in target.get(key, [])):
             found.append(f"`{key}` has to be a list of commands, each a list of words")
-    if not target["test_paths"] or not all("/tests/" in str(path) for path in target["test_paths"]):
-        # verify.py tells tests from code by this folder. Without it a test that proves nothing would pass.
-        found.append("every entry of `test_paths` has to have a folder `tests` inside another folder, as in app/tests/")
-    if not any("{name}" in str(part) for part in target["test_command"]):
-        found.append("`test_command` does not say where the module's {name} goes")
+    if target.get("test_format", "unittest") not in ("unittest", "jest"):
+        found.append("`test_format` has to be unittest or jest")
+    if not target["test_paths"]:
+        found.append("`test_paths` is empty")
+    words = " ".join(map(str, target["test_command"]))
+    needed = ("{path}", "{report}") if jest else ("{name}",)
+    found += [f"`test_command` does not say where the test's {word} goes" for word in needed if word not in words]
     return found
+
+
+def settings_dir() -> Path:
+    """Where the settings of the targets are: here, or in the target itself when it runs the line in its own Actions."""
+    return Path(os.environ.get("TARGET_DIR") or ROOT / "targets")
 
 
 def load_target(name: str) -> dict[str, Any]:
     if not name.replace("-", "").replace("_", "").isalnum():
         raise ValueError(f"bad target name: {name!r}")
-    target = json.loads((ROOT / "targets" / f"{name}.json").read_text("utf-8"))
+    target = json.loads((settings_dir() / f"{name}.json").read_text("utf-8"))
     found = wrong_settings(target)
-    if not (ROOT / "targets" / f"{name}.md").exists():
-        found.append(f"targets/{name}.md, the notes for the agents, does not exist")
+    if not (settings_dir() / f"{name}.md").exists():
+        found.append(f"{name}.md, the notes for the agents, does not exist")
     if found:
-        stop(f"targets/{name}.json cannot be used: {'; '.join(found)}.")
+        stop(f"{name}.json cannot be used: {'; '.join(found)}.")
     return target
 
 

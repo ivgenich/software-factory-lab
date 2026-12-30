@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from factory import gate, mutate
+from factory import gate, jest, mutate
 from factory.common import git, load_target, set_output, stop, write_json
 
 TIMEOUT = 600
@@ -31,6 +31,7 @@ FAILED = re.compile(r"^(?:FAIL|ERROR): (.+)$", re.MULTILINE)
 
 RAN = re.compile(r"^Ran (\d+) tests? in ", re.MULTILINE)
 TEST_NAME = re.compile(r"^\s*(?:async\s+)?def (test\w*)", re.MULTILINE)
+JEST_NAME = re.compile(r"""^\s*(?:it|test)(?:\.\w+)?\(\s*(?P<quote>['"`])(?P<name>.*?)(?P=quote)""", re.MULTILINE)
 
 
 def jailed(command: list[str], cwd: Path) -> list[str]:
@@ -53,15 +54,17 @@ def check_jail(repo: Path) -> None:
             stop(f"The checks did not run: bubblewrap does not start here. {said[-300:]}")
 
 
-def others(repo: Path) -> set[str]:
-    """Every file git does not follow, the ignored ones too."""
-    return set(filter(None, git("ls-files", "--others", "-z", cwd=repo).split("\0")))
+def others(repo: Path, target: dict[str, Any]) -> set[str]:
+    """Every file git does not follow, the ignored ones too. With a "test_build" those are left alone: a compiler that
+    remembers what it wrote does not write it again when it is gone."""
+    built = ["--exclude-standard"] if target.get("test_build") else []
+    return set(filter(None, git("ls-files", "--others", *built, "-z", cwd=repo).split("\0")))
 
 
-def put_back(repo: Path, known: set[str]) -> None:
+def put_back(repo: Path, target: dict[str, Any], known: set[str]) -> None:
     """The checkout as the change has it: also without a file it deletes, and without what a test left behind."""
     git("restore", "--worktree", "--", ".", cwd=repo)
-    for name in others(repo) - known:
+    for name in others(repo, target) - known:
         path = repo / name
         if path.is_dir() and not path.is_symlink():
             shutil.rmtree(path)
@@ -73,7 +76,11 @@ def removed_tests(modules: list[str], repo: Path) -> list[str]:
     """The tests that were in these modules before the change and are not any more."""
     lost = []
     for module in modules:
-        names = [set(TEST_NAME.findall(git("show", f"{side}:{module}", cwd=repo))) for side in ("HEAD", "")]
+        sides = [git("show", f"{side}:{module}", cwd=repo) for side in ("HEAD", "")]
+        if module.endswith(".py"):
+            names = [set(TEST_NAME.findall(text)) for text in sides]
+        else:
+            names = [{found["name"] for found in JEST_NAME.finditer(text)} for text in sides]
         lost += [f"{Path(module).name}: {name}" for name in sorted(names[0] - names[1])]
     return lost
 
@@ -102,6 +109,23 @@ def run(command: list[str], cwd: Path, timeout: float = TIMEOUT) -> tuple[bool, 
     return done.returncode == 0, done.stdout + done.stderr
 
 
+def build(repo: Path, target: dict[str, Any]) -> bool:
+    """What must be compiled again before tests see the code as it is now. Most targets need nothing."""
+    for command in target.get("test_build", []):
+        passed, output = run(command, repo)
+        if not passed:
+            print(f"--- {' '.join(command)}: fail\n{output[-TAIL:]}")
+            return False
+    return True
+
+
+def is_code(path: str, target: dict[str, Any]) -> bool:
+    """A file the proof puts back to its old state: code, but no test and nothing in a folder of tests."""
+    if gate.matches(path, target["test_paths"]) or "/tests/" in f"/{path}" or "/__tests__/" in f"/{path}":
+        return False
+    return path.endswith(tuple(target.get("code_suffixes", [".py"])))
+
+
 def run_tests(
     modules: list[str],
     repo: Path,
@@ -115,7 +139,15 @@ def run_tests(
     IDLE collects the modules that passed because every test was skipped.
     """
     results: dict[str, set[str] | None] = {}
+    if not build(repo, target):
+        return dict.fromkeys(modules)
     for module in modules:
+        if target.get("test_format") == "jest":
+            found, output = jest.run(module, repo, target, lambda command, cwd: run(command, cwd, timeout))
+            results[module] = None if "error" in found or not found["ran"] else set(found["failed"])
+            if not quiet:
+                print(f"--- {module}: {found}\n{output[-TAIL:]}")
+            continue
         command = [part.replace("{name}", Path(module).name) for part in target["test_command"]]
         passed, output = run(command, repo / target["test_cwd"], timeout)
         ended = output.rstrip().rsplit("\n", 1)[-1].startswith("FAILED (")
@@ -136,7 +168,7 @@ def old_failures(
             (repo / file["path"]).unlink()
     git("restore", "--source=HEAD", "--worktree", "--", ".", cwd=repo)
     failed = run_tests(modules, repo, target)
-    put_back(repo, known)
+    put_back(repo, target, known)
     return failed
 
 
@@ -152,6 +184,9 @@ def prove(
 
 def strength(tests: list[str], code: list[str], repo: Path, target: dict[str, Any], seconds: float) -> dict[str, Any]:
     """The proof against small breaks in the change. It decides nothing: its own failure is only noted."""
+    if not any(path.endswith(".py") for path in code):
+        return {"skipped": "it only knows Python"}
+    code = [path for path in code if path.endswith(".py")]
     limit = max(20.0, 5 * seconds)  # a break can make a loop endless
     try:
         return mutate.strength(repo, code, lambda: run_tests(tests, repo, target, limit, quiet=True))
@@ -164,22 +199,22 @@ def verify(patch: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
     report: dict[str, Any] = {"gate": gate.check(patch, repo, target), "proof": [], "checks": [], "ok": False}
     if report["gate"]:
         return report
-    known = others(repo)
+    known = others(repo, target)
     files = gate.changed_files(repo)
     tests = [f["path"] for f in files if gate.matches(f["path"], target["test_paths"]) and f["status"] in "AM"]
-    # Old code, new tests: put every changed file under ext/ that is not a test or its data back as it was.
-    code = [f for f in files if f["path"].endswith(".py") and "/tests/" not in f["path"]]
+    # Old code, new tests: put every changed file that is not a test or its data back as it was.
+    code = [f for f in files if is_code(f["path"], target)]
     for file in code:
         if file["status"] == "A":
             (repo / file["path"]).unlink()
         else:
             git("restore", "--source=HEAD", "--worktree", "--", file["path"], cwd=repo)
     before = run_tests(tests, repo, target)
-    put_back(repo, known)
+    put_back(repo, target, known)
     start, idle = time.monotonic(), set[str]()
     after = run_tests(tests, repo, target, idle=idle)
     seconds = time.monotonic() - start
-    put_back(repo, known)
+    put_back(repo, target, known)
     suspects = [f["path"] for f in files if f["path"] in tests and f["status"] == "M" and after[f["path"]]]
     old = old_failures(suspects, files, repo, target, known) if suspects else {}
     report["proof"] = [prove(t, before[t], after[t], old.get(t) or set(), t in idle) for t in tests]
@@ -193,7 +228,7 @@ def verify(patch: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
     proven = any(p["fails_before"] for p in report["proof"]) and all(p["passes_after"] for p in report["proof"])
     report["ok"] = proven and all(c["passed"] for c in report["checks"])
     if report["ok"]:
-        put_back(repo, known)
+        put_back(repo, target, known)
         still_there = [f["path"] for f in code if f["status"] != "D"]
         report["strength"] = strength(tests, still_there, repo, target, seconds)
         print(f"--- the breaks: {report['strength']}")

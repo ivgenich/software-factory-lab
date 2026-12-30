@@ -56,6 +56,8 @@ def code(text: Any, limit: int = 200) -> str:
 
 def strength(found: dict[str, Any]) -> list[str]:
     """What the proof did not notice when the factory broke the change on purpose."""
+    if found.get("skipped"):
+        return [f"Not measured: {found['skipped']}. That says nothing about the change."]
     if found.get("error") or "tried" not in found:
         return ["Not measured: the check itself failed. That says nothing about the change."]
     if not found["tried"]:

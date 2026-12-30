@@ -1,0 +1,364 @@
+# From an issue to the preview: every station that only reads. It cannot write to any repository.
+# factory.yml calls it for a public target. A private target calls it from a workflow of its own, so that its code, its logs
+# and its artifacts stay there: see "A private target" in the README.
+name: Line
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: The name of the settings, NAME.json and NAME.md
+        required: true
+        type: string
+      own_settings:
+        description: Read the settings from .factory/ in the calling repository, not from targets/ here
+        type: boolean
+        default: false
+      issue: {type: number, required: true}
+      dry_run: {type: boolean, default: true}
+      budget_usd: {type: number, default: 5}
+    secrets:
+      ANTHROPIC_API_KEY: {required: true}
+    outputs:
+      repo: {value: "${{ jobs.intake.outputs.repo }}"}
+      repo_name: {value: "${{ jobs.intake.outputs.repo_name }}"}
+      base_sha: {value: "${{ jobs.intake.outputs.base_sha }}"}
+      digest: {value: "${{ jobs.preview.outputs.digest }}"}
+      action: {value: "${{ jobs.preview.outputs.action }}"}
+      lessons_digest: {value: "${{ jobs.preview.outputs.lessons_digest }}"}
+      lessons: {value: "${{ jobs.lessons.outputs.lessons }}"}
+
+permissions: {}
+
+env:
+  TARGET: ${{ inputs.target }}
+  TARGET_DIR: ${{ inputs.own_settings && 'target/.factory' || '' }}
+  PYTHONDONTWRITEBYTECODE: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  intake:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      repo: ${{ steps.intake.outputs.repo }}
+      repo_name: ${{ steps.intake.outputs.repo_name }}
+      python: ${{ steps.intake.outputs.python }}
+      base_sha: ${{ steps.intake.outputs.base_sha }}
+      classify_usd: ${{ steps.budget.outputs.classify }}
+      triage_usd: ${{ steps.budget.outputs.triage }}
+      coder_usd: ${{ steps.budget.outputs.coder }}
+      reviewer_usd: ${{ steps.budget.outputs.reviewer }}
+      repair_usd: ${{ steps.budget.outputs.repair }}
+      notes_usd: ${{ steps.budget.outputs.notes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: factory
+          persist-credentials: false
+      - name: The target's own settings
+        if: ${{ inputs.own_settings }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: target
+          persist-credentials: false
+      - id: intake
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: PYTHONPATH=factory python3 -m factory.intake --target "$TARGET" --issue "$ISSUE" --out run $DRY_RUN
+      - id: budget
+        name: 2 % classifier, 10 % triage, 35 % coder, 30 % reviewer, 13 % repair, 5 % each for the release note and the lessons
+        env:
+          BUDGET: ${{ inputs.budget_usd }}
+        run: awk -v b="$BUDGET" 'BEGIN { printf "classify=%.2f\ntriage=%.2f\ncoder=%.2f\nreviewer=%.2f\nrepair=%.2f\nnotes=%.2f\n", b * 0.02, b * 0.1, b * 0.35, b * 0.3, b * 0.13, b * 0.05 }' >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: intake
+          path: run
+
+  # One short question to a small model. Only a duplicate, or a reply that says no more than thanks, ends the run here.
+  classify:
+    needs: intake
+    uses: ./.github/workflows/agent.yml
+    permissions:
+      contents: read
+    with:
+      role: classify
+      budget_usd: ${{ needs.intake.outputs.classify_usd }}
+      target: ${{ inputs.target }}
+      own_settings: ${{ inputs.own_settings }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  # A short look before the dear one: is there something to do here, and is it clear what? It cannot change a file.
+  triage:
+    needs: [intake, classify]
+    # A classifier that broke down is no reason to stop.
+    if: ${{ !cancelled() && needs.intake.result == 'success' && needs.classify.outputs.next != 'stop' }}
+    uses: ./.github/workflows/agent.yml
+    permissions:
+      contents: read
+    with:
+      role: triage
+      budget_usd: ${{ needs.intake.outputs.triage_usd }}
+      target: ${{ inputs.target }}
+      own_settings: ${{ inputs.own_settings }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  build:
+    needs: [intake, triage]
+    # No answer from triage is no reason to stop: the coder can still say no by itself.
+    if: ${{ !cancelled() && needs.triage.result != 'skipped' && (needs.triage.outputs.decision == 'go' || needs.triage.outputs.decision == '') }}
+    uses: ./.github/workflows/agent.yml
+    permissions:
+      contents: read
+    with:
+      role: coder
+      budget_usd: ${{ needs.intake.outputs.coder_usd }}
+      target: ${{ inputs.target }}
+      own_settings: ${{ inputs.own_settings }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  # Runs what the agent wrote.
+  # Runs only for a change the coder calls done: any other is not published, so nothing more is spent on it.
+  verify:
+    needs: [intake, build]
+    if: ${{ !cancelled() && needs.build.outputs.status == 'done' }}
+    uses: ./.github/workflows/verify.yml
+    permissions:
+      contents: read
+    with:
+      change: coder
+      target: ${{ inputs.target }}
+      own_settings: ${{ inputs.own_settings }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+
+  # A second agent tries to break a change that passed. It cannot stop it: its findings go back to the coder once,
+  # and what is left of them goes into the pull request.
+  review:
+    needs: [intake, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.ok == 'true' }}
+    uses: ./.github/workflows/agent.yml
+    permissions:
+      contents: read
+    with:
+      role: reviewer
+      budget_usd: ${{ needs.intake.outputs.reviewer_usd }}
+      target: ${{ inputs.target }}
+      own_settings: ${{ inputs.own_settings }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  # A script runs the reviewer's own tests. It drops no finding: it only says which ones a test shows.
+  prove:
+    needs: [intake, review]
+    if: ${{ !cancelled() && needs.review.outputs.verdict == 'reject' }}
+    uses: ./.github/workflows/prove.yml
+    permissions:
+      contents: read
+    with:
+      change: coder
+      target: ${{ inputs.target }}
+      own_settings: ${{ inputs.own_settings }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+
+  repair:
+    needs: [intake, review, prove]
+    if: ${{ !cancelled() && needs.review.outputs.verdict == 'reject' }}
+    uses: ./.github/workflows/agent.yml
+    permissions:
+      contents: read
+    with:
+      role: repair
+      budget_usd: ${{ needs.intake.outputs.repair_usd }}
+      target: ${{ inputs.target }}
+      own_settings: ${{ inputs.own_settings }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  verify-repair:
+    needs: [intake, repair]
+    if: ${{ !cancelled() && needs.repair.outputs.status == 'done' }}
+    uses: ./.github/workflows/verify.yml
+    permissions:
+      contents: read
+    with:
+      change: repair
+      target: ${{ inputs.target }}
+      own_settings: ${{ inputs.own_settings }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+
+  # The same tests on the repair: is what they showed gone?
+  prove-repair:
+    needs: [intake, verify-repair]
+    if: ${{ !cancelled() && needs.verify-repair.outputs.ok == 'true' }}
+    uses: ./.github/workflows/prove.yml
+    permissions:
+      contents: read
+    with:
+      change: repair
+      target: ${{ inputs.target }}
+      own_settings: ${{ inputs.own_settings }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+
+  # What users will notice, in plain words, for the change that will be published: the repair when it passed.
+  release-note:
+    needs: [intake, verify, review, repair, verify-repair]
+    if: ${{ !cancelled() && needs.verify.outputs.ok == 'true' }}
+    uses: ./.github/workflows/agent.yml
+    permissions:
+      contents: read
+    with:
+      role: release-note
+      budget_usd: ${{ needs.intake.outputs.notes_usd }}
+      target: ${{ inputs.target }}
+      own_settings: ${{ inputs.own_settings }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  # The checks passed and the reviewer still found something: what would have caught it earlier?
+  lessons:
+    needs: [intake, verify, review, repair, verify-repair]
+    if: ${{ !cancelled() && needs.review.outputs.verdict == 'reject' }}
+    uses: ./.github/workflows/agent.yml
+    permissions:
+      contents: read
+    with:
+      role: lessons
+      budget_usd: ${{ needs.intake.outputs.notes_usd }}
+      target: ${{ inputs.target }}
+      own_settings: ${{ inputs.own_settings }}
+      repo: ${{ needs.intake.outputs.repo }}
+      sha: ${{ needs.intake.outputs.base_sha }}
+      python: ${{ needs.intake.outputs.python }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  # Shows the owner the whole change before the publish job asks for approval. No secret and no write access.
+  preview:
+    needs: [intake, classify, triage, build, verify, review, prove, repair, verify-repair, prove-repair, release-note, lessons]
+    # Also after a failed build or check: every started run ends with one comment.
+    if: ${{ !cancelled() && needs.intake.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.preview.outputs.digest }}
+      action: ${{ steps.preview.outputs.action }}
+      lessons_digest: ${{ steps.preview.outputs.lessons_digest }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: factory
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.intake.outputs.repo }}
+          ref: ${{ needs.intake.outputs.base_sha }}
+          path: target
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: intake
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: classify
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: triage
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: coder
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: coder-checked
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: reviewer
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: release-note
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: lessons
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: repair
+          path: run/repair
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: repair-checked
+          path: run/repair
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: coder-proof
+          path: run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: repair-proof
+          path: run/repair
+      - id: preview
+        name: What would be published
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: PYTHONPATH=factory python3 -m factory.publish --target "$TARGET" --run run --repo target --run-url "$RUN_URL" --dry-run

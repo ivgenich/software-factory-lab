@@ -8,8 +8,10 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 target=$1 repo=$2 task=$(realpath "$3") answer=$(realpath -m "$4")
-notes=$here/../targets/$target.md lessons=$here/../targets/$target.lessons.md
-rules_file=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["rules_file"])' "$here/../targets/$target.json")
+# A target that runs the line in its own Actions keeps its settings in its own repository.
+settings=${TARGET_DIR:-$here/../targets}
+notes=$settings/$target.md lessons=$settings/$target.lessons.md
+rules_file=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["rules_file"])' "$settings/$target.json")
 prompt=${PROMPT:-coder}
 schema=$here/result.schema.json tools=Bash,Read,Edit
 edits=yes model=claude-opus-5-6
