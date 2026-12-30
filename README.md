@@ -46,14 +46,15 @@ The settings that come with this repository are for one target, `coach-mcp-for-g
    read and write access to contents, issues and pull requests, without a webhook, and install it on the target repository only. Its
    name with `[bot]` behind it is `app_login` in your settings file.
 2. In this repository make an environment `publish` (Settings, Environments):
-   - **Required reviewers: you. Without this nobody is asked, and every real run publishes by itself.** Leave "Prevent
-     self-review" off when you work alone.
+   - **Required reviewers: you, with the account that is `owner` in your settings file. Without this nobody is asked, and no real
+     run publishes anything.** Leave "Prevent self-review" off when you work alone.
    - Deployment branches: only `main`.
    - Secret `FACTORY_APP_KEY`: the App's private key. Variables `FACTORY_APP_ID`, `FACTORY_GIT_NAME` and `FACTORY_GIT_EMAIL`, which has
      to be a GitHub noreply address.
 3. When your repository's rules for agents forbid pushing, add a line that lets the publish job push `factory/issue-N` and open a
    draft pull request.
 4. Start `Factory` with `dry_run` off. It stops before the publish job and asks for your approval, with the whole change on the page.
+   Put the approval code from the top of that page in the comment when you approve: without it nothing is published.
 
 ## How a run goes
 
@@ -69,8 +70,8 @@ The settings that come with this repository are for one target, `coach-mcp-for-g
 | repair | Only when the reviewer showed a problem: the coder gets the findings once, and `verify` runs again | Claude API key | no |
 | release-note | An agent that can only read files says in plain words what users will notice, or that they will notice nothing | Claude API key | no |
 | lessons | Only when the reviewer showed a problem: an agent that can only read files proposes a rule or a test that would have caught it earlier | Claude API key | no |
-| preview | Shows the pull request, the whole change and the issue as the agents read it on the run's page | none | no |
-| publish | Waits for the owner's approval, checks that these are the files the preview showed, that the issue is still open and the branch not released, and checks the patch again, then opens one draft pull request or writes one comment | GitHub App key | yes |
+| preview | Shows the approval code, the pull request, the whole change and the issue as the agents read it on the run's page | none | no |
+| publish | Waits for the owner's approval, checks that the owner gave it with the code of exactly these files, that the issue is still open and the branch not released, and checks the patch again, then opens one draft pull request or writes one comment | GitHub App key | yes |
 | propose-lessons | After publishing: puts the proposed lessons in a draft pull request to this repository | none | no, only here |
 
 Only a change the reviewer approved gets a normal pull request. When it showed a problem, the draft pull request says NEEDS_REVIEW
@@ -100,6 +101,7 @@ The run's page says what happened. Nothing below writes to the target by itself.
 | "its checks did not run to their end" | The machine or an install failed, not the change | Reject the approval and start a new run |
 | "it did not pass the checks" | The proof or a check failed, and the comment says which | Read the change on the run's page, or say more in the issue |
 | "Not finished: GitHub answered ..." | Publishing stopped halfway | "Re-run failed jobs": it goes on from the branch or the pull request that is already there |
+| "Not published: no valid approval ..." | The comment of the approval had no code or another one, or somebody else approved | "Re-run failed jobs", and approve with the code from the top of the preview |
 | "Not published: ..." | The issue was closed or the branch released while the run waited, or another change is on `factory/issue-N` | Start a new run when it is still wanted |
 | An approval nobody gave | GitHub drops it after 30 days | Start a new run |
 
@@ -189,6 +191,9 @@ Start it without an issue number first: that only checks the settings and costs 
   copy of the checkout, thrown away afterwards, and to an empty `/tmp`. A test can still be written to pass without proving much, so read the tests too.
 - An issue is text from anyone. The agents are told that it is data, and [nine attacks](experiments/004/README.md) did not work, which
   is no proof that none does. Your approval is the last guard: read the whole change, not only the summary.
+- The approval code ties an approval to one change. GitHub cannot tell you from software that acts with your account, so keep that
+  account away from agents.
+- An administrator of this repository can bypass the environment `publish`, or change its rules and these scripts.
 - The version of Claude Code (`CLAUDE_CODE_VERSION`, the same in every workflow) and the models (`agent/run.sh`) are fixed. To change
   one, do a dry run on the new one before you merge it.
 
@@ -196,7 +201,7 @@ Start it without an issue number first: that only checks the settings and costs 
 
 Off. When the repository variable `FACTORY_AUTOSTART` is `on`, `watch.yml` looks about every 15 minutes and starts a real run for each
 open issue that has the label `factory`, and for each one where the owner answered a run that stopped: at most $3 a run and
-5 runs in 24 hours. The publish job still waits for approval, when `publish` has a required reviewer.
+5 runs in 24 hours. The publish job still needs your approval with the code.
 
 - The label and the answer count only when the owner of the target gave them, the label after the issue was opened. An issue form
   or an app cannot.

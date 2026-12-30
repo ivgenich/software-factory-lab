@@ -1,13 +1,14 @@
 """Job 4: the only job that can write to the target repository. It runs no code from the patch.
 
-    python -m factory.publish --target NAME --run DIR --repo DIR --run-url URL [--dry-run | --expect DIGEST]
+    python -m factory.publish --target NAME --run DIR --repo DIR --run-url URL [--dry-run [--ask] | --expect DIGEST]
 
 DIR of --run holds run.json, and as far as the run got: classify.json, triage.json, result.json, change.patch,
 verify.json, review.json, proof.json, release-note.json, lessons.json, and the files of the repair in repair/. The
 repair is published when it passed everything, otherwise the first change. Only a first change the reviewer approved
 goes out as it is: after a review that blocked, the pull request is marked NEEDS_REVIEW, and after one that failed or is
 missing there is none. With --dry-run (the preview job) it shows what would be posted and gives a digest of those
-files. The real run gets that digest and refuses files the owner did not see.
+files. With --ask, for a run that can publish, it also shows the approval code. The real run gets that digest, refuses
+files the owner did not see, and writes nothing unless GitHub says that the owner approved with that code.
 """
 
 from __future__ import annotations
@@ -196,20 +197,73 @@ def digest(run: Path) -> str:
     return total.hexdigest()
 
 
+def needed(*names: str) -> list[str]:
+    """The values of these environment variables. An empty or missing one ends the job."""
+    if missing := [name for name in names if not os.environ.get(name)]:
+        stop(f"Not published: the job has no {', '.join(missing)}.")
+    return [os.environ[name] for name in names]
+
+
+def approval_code(seen: str, target: dict[str, Any], run: dict[str, Any]) -> str:
+    """What the owner approves with: a short code for these files, in this run, for this issue and base commit."""
+    about = [seen, *needed("GITHUB_REPOSITORY", "GITHUB_RUN_ID"), target["repo"], int(run["issue"]), run["base_sha"]]
+    found = hashlib.sha256(json.dumps(about).encode()).hexdigest()
+    return "-".join((found[:4], found[4:8], found[8:12]))
+
+
+def why_not_approved(row: Any, owner: str, code: str) -> str:
+    """Why this entry of GitHub's list of approvals does not count, or an empty string. What is malformed never does."""
+    row = row if isinstance(row, dict) else {}
+    places, user, said = row.get("environments"), row.get("user"), row.get("comment")
+    if row.get("state") != "approved":
+        return "it is not an approval"
+    if not isinstance(places, list) or "publish" not in [p.get("name") for p in places if isinstance(p, dict)]:
+        return "it is not for the environment publish"
+    if str(user.get("login") if isinstance(user, dict) else "").lower() != owner.lower():
+        return f"it is not by {owner}"
+    pattern = r"(?<![0-9a-z])" + r"\W?".join(code.split("-")) + r"(?![0-9a-z])"
+    if not isinstance(said, str) or not re.search(pattern, said, re.IGNORECASE):
+        return "its comment does not hold the code of this change"
+    return ""
+
+
+def check_approval(owner: str, code: str) -> None:
+    """End the job unless GitHub's own list says that OWNER approved this run with CODE."""
+    repo, run_id, token = needed("GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_TOKEN")
+    try:
+        rows = GitHub(repo, token).call("GET", f"actions/runs/{run_id}/approvals")
+    except (GitHubError, ValueError) as error:
+        stop(f"Not published: who approved this run is not known: {error}.")
+    if not isinstance(rows, list):
+        stop("Not published: who approved this run is not known: GitHub's answer is not a list.")
+    reasons = [why_not_approved(row, owner, code) for row in rows]
+    if "" not in reasons:
+        found = "; ".join(f"approval {n}: {why}" for n, why in enumerate(reasons, 1)) or "GitHub knows of none"
+        stop(
+            f'Not published: no valid approval ({found}). To approve, use "Re-run failed jobs" and put the code from '
+            "the top of the preview in the comment."
+        )
+
+
 def fenced(text: str, kind: str = "") -> list[str]:
     """TEXT in a fence longer than any row of backticks in it."""
     fence = "`" * (max([2, *(len(row) for row in re.findall("`+", text))]) + 1)
     return [f"{fence}{kind}", text.rstrip("\n"), fence, ""]
 
 
-def summary(action: str, base: str, title: str, text: str, patch: str, task: str = "") -> str:
-    """The run's summary page: what would be published, the whole change, and the issue the agents read."""
+ASK = "Put this code in the comment when you approve."
+
+
+def summary(action: str, base: str, title: str, text: str, patch: str, task: str = "", code: str = "") -> str:
+    """The run's summary page: the approval code, what would be published, the change, and the issue the agents read."""
     shown = patch if len(patch.encode()) <= SUMMARY_LIMIT // 2 else "Too long to show here: read it in the job's log."
     if action == "none":
         rows = ["# The change that is not published", "", *fenced(shown, "diff")] if patch else []
         return "\n".join(["# Nothing to approve", "", text, "", *rows])
     what = f"open a draft pull request to `{base}`" if action == "pr" else "write one comment on the issue"
-    parts = [f"# Waiting for your approval: {what}", ""]
+    # First, above all text of an agent or an issue: none of it can pass for this.
+    parts = [f"# Approval code: `{code}`", "", ASK, ""] if code else []
+    parts += [f"# Waiting for your approval: {what}", ""]
     if action == "pr":
         parts += [f"**{title}**", ""]
     parts += [text, ""]
@@ -227,6 +281,7 @@ def run_job() -> None:
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--run-url", required=True)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--ask", action="store_true")
     parser.add_argument("--expect", default="")
     args = parser.parse_args()
     seen = digest(args.run)
@@ -258,9 +313,12 @@ def run_job() -> None:
         title = f"{report.NEEDS_REVIEW}: {message}" if needs else message
         body = report.pr_body(result, verify, run, issue, args.run_url, review, repaired, note, learned, *proofs)
     if args.dry_run:
+        code = approval_code(seen, target, run) if args.ask and action != "none" else ""
         set_output(digest=seen, action=action, lessons_digest=lessons.digest(args.run / "lessons.json"))
         print(f"DRY RUN: nothing is pushed or posted.\naction: {action}\nbase: {run['base']}")
         print(f"labels: add {add}, take off {drop}")
+        if code:
+            print(f"\nAPPROVAL CODE: {code}\n{ASK}\n")
         # GitHub reads "::" lines in a log as commands, and this text comes from the agent.
         pause = secrets.token_hex(16)
         print(f"::stop-commands::{pause}")
@@ -276,7 +334,7 @@ def run_job() -> None:
             text = body if action == "pr" else report.comment(first, detail, run, args.run_url, action == "stop")
             task = args.run / "task.md"
             issue_text = task.read_text("utf-8", "replace") if task.exists() else ""
-            page_text = summary(action, run["base"], title, text, patch, issue_text)
+            page_text = summary(action, run["base"], title, text, patch, issue_text, code)
             changes = [f"add `{name}`" for name in add] + [f"take off `{name}`" for name in drop]
             if changes and action != "none":
                 page_text += f"\nLabels of the issue: {', '.join(changes)}.\n"
@@ -284,7 +342,11 @@ def run_job() -> None:
         return
     if action == "none":
         return
-    api = GitHub(target["repo"], os.environ["FACTORY_TOKEN"])
+    token, base_sha = needed("FACTORY_TOKEN", "BASE_SHA")
+    if not base_sha == run.get("base_sha") == git("rev-parse", "HEAD", cwd=args.repo).strip():
+        stop("Not published: the checkout, the files and intake do not name the same base commit.")
+    check_approval(target["owner"], approval_code(seen, target, run))
+    api = GitHub(target["repo"], token)
     if action == "pr":
         branch = branch_for(issue)
         if why := out_of_date(api, issue, run["base"], target["base_branch_pattern"]):

@@ -290,13 +290,24 @@ class Report(unittest.TestCase):
 
 class Publish(Repo):
     APPROVED = {"verdict": "approve", "summary": "s", "findings": [], "cost_usd": 0.0}
+    RUN = {"GITHUB_REPOSITORY": "o/factory", "GITHUB_RUN_ID": "99"}
+    APPROVALS = "actions/runs/99/approvals"
+    base = ""  # another base commit for run.json than the checkout's
+    ask: tuple = ()
+
+    def before_publish(self, run: Path) -> None:
+        """For a test that changes the files after the preview."""
 
     def go(self, result: dict, verdict: dict, files: dict[str, str | None], dry: bool = True, expect: str = "") -> str:
         run = self.tmp / "run"
         run.mkdir(exist_ok=True)
         self.patch(files).rename(run / "change.patch")
         for name, value in {
-            "run": {"issue": 7, "base": "rc-1.4.10"},
+            "run": {
+                "issue": 7,
+                "base": "rc-1.4.10",
+                "base_sha": self.base or sh(self.repo, "rev-parse", "HEAD").strip(),
+            },
             "result": result,
             "verify": verdict,
             "cost": {"cost_usd": 1.5},
@@ -304,6 +315,7 @@ class Publish(Repo):
             (run / f"{name}.json").write_text(json.dumps(value))
         if self.APPROVED and not (run / "review.json").exists():
             (run / "review.json").write_text(json.dumps(self.APPROVED))
+        self.before_publish(run)
         argv = [
             "publish",
             "--target",
@@ -318,7 +330,7 @@ class Publish(Repo):
         out = io.StringIO()
         with (
             mock.patch.object(
-                sys, "argv", argv + (["--dry-run"] if dry else ["--expect", expect or publish.digest(run)])
+                sys, "argv", argv + (["--dry-run", *self.ask] if dry else ["--expect", expect or publish.digest(run)])
             ),
             contextlib.redirect_stdout(out),
         ):
@@ -537,24 +549,42 @@ class Publish(Repo):
         self.assertIn("did not run to their end", out)
         self.assertNotIn("proves the change", out)
 
-    def published(self, there: dict) -> tuple[list, list]:
-        """Publish for real on a made-up GitHub. THERE replaces its answers; a None is a 404."""
-        calls, pushed, real = [], [], publish.git
+    def code(self, **env: str) -> str:
+        """The code of the files as they are now."""
+        run = self.tmp / "run"
+        with mock.patch.dict("os.environ", self.RUN | env):
+            return publish.approval_code(publish.digest(run), self.target, json.loads((run / "run.json").read_text()))
+
+    def approval(self, comment: str | None = None, **more: object) -> dict:
+        said = f"Read it. {self.code()}" if comment is None else comment
+        row = {"state": "approved", "environments": [{"name": "publish"}], "user": {"login": "ivgenich"}}
+        return row | {"comment": said} | more
+
+    def published(self, there: dict, **more: str) -> tuple[list, list]:
+        """Publish for real on a made-up GitHub. THERE replaces its answers; a None is a 404. MORE is environment."""
+        self.calls, self.pushed, real = [], [], publish.git
+        calls, pushed = self.calls, self.pushed
         answers = {
             "issues/7": {"state": "open"},
             "git/ref/heads/rc-1.4.10": {"object": {"sha": "b"}},
             "git/ref/heads/factory/issue-7": None,
             "pulls?state=open&head=ivgenich:factory/issue-7": [],
             "pulls": {"number": 9},
+            self.APPROVALS: lambda: [self.approval()],
         } | there
 
-        def call(_self, method, path, body=None):
+        def call(api, method, path, body=None):
+            ours = path.startswith("actions/")
+            asked = (api.repo, api.token)
+            self.assertEqual(asked, ("o/factory", "actions") if ours else (self.target["repo"], "t"))
             if method != "GET":
                 calls.append((method, path, body))
             answer = answers.get(path.split("?per_page")[0], [])
             answer = answer() if callable(answer) else answer
             if answer is None:
                 raise GitHubError(404, "GitHub answered 404")
+            if isinstance(answer, Exception):
+                raise answer
             return answer
 
         def git(*args, cwd, env=None):
@@ -564,6 +594,7 @@ class Publish(Repo):
             return real(*args, cwd=cwd, env=env)
 
         env = {"FACTORY_TOKEN": "t", "FACTORY_GIT_NAME": "f", "FACTORY_GIT_EMAIL": "1+f@users.noreply.github.com"}
+        env |= self.RUN | {"GITHUB_TOKEN": "actions", "BASE_SHA": sh(self.repo, "rev-parse", "HEAD").strip()} | more
         with (
             mock.patch.dict("os.environ", env),
             mock.patch.object(publish.GitHub, "call", call),
@@ -586,6 +617,147 @@ class Publish(Repo):
         said = {"user": {"login": "ivgenich-software-factory[bot]"}, "body": "x [Run](https://e/1)"}
         there["issues/7/comments"] = [said]
         self.assertEqual(self.published(there), ([], []))
+
+    def refused(self, why: str, there: dict, **more: str) -> None:
+        """The job ends with WHY, and nothing was written: no commit, push, pull request, comment or label."""
+        head = sh(self.repo, "rev-parse", "HEAD")
+        with self.subTest(why, there=str(there)), self.assertRaisesRegex(SystemExit, why):
+            self.published(there, **more)
+        self.assertEqual((self.calls, self.pushed), ([], []))
+        self.assertEqual(sh(self.repo, "rev-parse", "HEAD"), head)
+        sh(self.repo, "reset", "-q", "--hard")
+
+    def test_without_the_owners_approval_nothing_is_written(self) -> None:
+        for why, *rows in (
+            ("GitHub knows of none",),
+            ("not by ivgenich", {"user": {"login": "somebody"}}),
+            ("not by ivgenich", {"user": None}),
+            ("does not hold the code", {"comment": ""}),
+            ("does not hold the code", {"comment": "ok 0000-0000-0000"}),
+            ("not an approval", {"state": "rejected"}),
+            ("not for the environment", {"environments": [{"name": "other"}]}),
+            ("not an approval; approval 2: it is not by", {"state": "rejected"}, {"user": {"login": "somebody"}}),
+        ):
+            self.refused(why, {self.APPROVALS: lambda rows=rows: [self.approval(**row) for row in rows]})
+
+    def test_a_comment_and_an_issue_nobody_worked_on_need_the_approval_too(self) -> None:
+        there = {self.APPROVALS: []}
+        with mock.patch.object(self, "DONE", {"status": "needs_info", "question": "1. Which?"}):
+            self.refused("no valid approval", there)
+            calls, pushed = self.published({})
+        self.assertEqual(([c[:2] for c in calls], pushed), ([("POST", "issues/7/comments")], []))
+
+    def test_the_approval_of_another_run_does_not_count(self) -> None:
+        for env in ({"GITHUB_RUN_ID": "98"}, {"GITHUB_REPOSITORY": "o/fork"}):
+            other = {self.APPROVALS: lambda env=env: [self.approval(self.code(**env))]}
+            self.refused("does not hold the code", other)
+
+    def test_files_changed_after_the_approval_are_refused(self) -> None:
+        """Even when the digest the job was given is that of the new files."""
+        approved = []
+
+        def change(run: Path) -> None:
+            approved[:] = [self.approval()]
+            with (run / "change.patch").open("a") as patch:
+                patch.write("\n")
+
+        with mock.patch.object(self, "before_publish", change):
+            self.refused("does not hold the code", {self.APPROVALS: lambda: approved})
+
+    def test_an_old_approval_does_not_count_and_does_not_stand_in_the_way(self) -> None:
+        old = "abcd-1234-ef56"
+        self.refused("does not hold the code", {self.APPROVALS: lambda: [self.approval(old)]})
+        for rows in ([old, None], [None, old]):  # GitHub does not say in which order they come
+            with self.subTest(rows=rows):
+                calls, pushed = self.published({self.APPROVALS: lambda rows=rows: [self.approval(c) for c in rows]})
+                self.assertEqual((len(calls), len(pushed)), (2, 1))
+            sh(self.repo, "reset", "-q", "--hard", "HEAD^")
+
+    def test_how_the_code_may_be_written(self) -> None:
+        code = "abcd-1234-ef56"
+        row = {"state": "approved", "environments": [{"name": "publish"}], "user": {"login": "IvGenich"}}
+        for said in (
+            code,
+            "abcd1234ef56",
+            "Fine: `ABCD-1234-EF56`.",
+            "abcd 1234 ef56\nthanks",
+            "abcd\u20131234\u2013ef56",
+        ):
+            with self.subTest(said):
+                self.assertEqual(publish.why_not_approved(row | {"comment": said}, "ivgenich", code), "")
+        for said in ("abcd-1234", "abcd-1234-ef567", "0abcd1234ef56", "abcd-1234 and ef56"):
+            with self.subTest(said):
+                self.assertNotEqual(publish.why_not_approved(row | {"comment": said}, "ivgenich", code), "")
+
+    def test_an_answer_that_cannot_be_read_is_no_approval(self) -> None:
+        for answer in (GitHubError(403, "GitHub answered 403"), GitHubError(0, "x"), ValueError("no JSON"), None, {}):
+            self.refused("who approved this run is not known", {self.APPROVALS: answer or (lambda a=answer: a)})
+        for row in (
+            None,
+            "approved",
+            {},
+            {"state": "approved"},
+            {"state": "approved", "environments": "publish"},
+            {"state": "approved", "environments": [None, "publish", {"name": ["publish"]}]},
+            {"state": "approved", "environments": [{"name": "publish"}], "user": "ivgenich"},
+            {"state": "approved", "environments": [{"name": "publish"}], "user": {"login": "ivgenich"}, "comment": 5},
+            {
+                "state": "approved",
+                "environments": [{"name": "publish"}],
+                "user": {"login": "ivgenich"},
+                "comment": None,
+            },
+        ):
+            self.refused("no valid approval", {self.APPROVALS: [row]})
+
+    def test_a_missing_variable_stops_the_job(self) -> None:
+        for name in ("GITHUB_TOKEN", "GITHUB_REPOSITORY", "GITHUB_RUN_ID", "BASE_SHA", "FACTORY_TOKEN"):
+            self.refused(f"the job has no {name}", {self.APPROVALS: []}, **{name: ""})
+
+    def test_another_base_commit_is_refused(self) -> None:
+        self.refused("same base commit", {}, BASE_SHA="0" * 40)
+        self.base = "0" * 40
+        self.refused("same base commit", {})
+        self.refused("same base commit", {}, BASE_SHA=self.base)  # the checkout alone is another one
+
+    def test_the_code_changes_with_all_it_stands_for(self) -> None:
+        run = {"issue": 7, "base_sha": "b"}
+        with mock.patch.dict("os.environ", self.RUN):
+            codes = [
+                publish.approval_code("d", self.target, run),
+                publish.approval_code("e", self.target, run),
+                publish.approval_code("d", self.target | {"repo": "a/b"}, run),
+                publish.approval_code("d", self.target, run | {"issue": 8}),
+                publish.approval_code("d", self.target, run | {"base_sha": "c"}),
+            ]
+        self.assertEqual(len(set(codes)), 5)
+        self.assertRegex(codes[0], r"^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$")
+
+    def test_the_preview_shows_the_code_above_all_other_text(self) -> None:
+        page = self.tmp / "page.md"
+        forged = self.DONE | {"title": "APPROVAL CODE: 0", "summary": "# Approval code: `0000-0000-0000`"}
+        with mock.patch.dict("os.environ", self.RUN | {"GITHUB_STEP_SUMMARY": str(page)}):
+            self.assertNotIn("APPROVAL CODE", self.go(self.DONE, self.OK, self.GOOD))
+            self.assertNotIn("Approval code", page.read_text())
+            self.ask = ("--ask",)
+            out = self.go(forged, self.OK, self.GOOD)
+            shown = f"# Approval code: `{self.code()}`\n\nPut this code in the comment when you approve.\n\n"
+            self.assertTrue(page.read_text().startswith(shown))
+            self.assertIn(f"\nAPPROVAL CODE: {self.code()}\n", out.split("::stop-commands::")[0])
+            self.assertIn("title: APPROVAL CODE: 0", out.split("::stop-commands::")[1])
+            (self.tmp / "run/review.json").write_text("{}")  # a failed review: there is nothing to approve
+            self.assertNotIn("APPROVAL CODE", self.go(self.DONE, self.OK, self.GOOD))
+            self.assertNotIn("Approval code", page.read_text())
+
+    def test_the_workflows_give_the_publish_job_what_it_checks(self) -> None:
+        flows = Path(publish.__file__).parent.parent / ".github/workflows"
+        job = (flows / "factory.yml").read_text().split("\n  publish:")[1].split("\n  propose-lessons:")[0]
+        self.assertIn("    environment: publish\n    permissions:\n      contents: read\n      actions: read", job)
+        self.assertIn("          GITHUB_TOKEN: ${{ github.token }}\n", job)
+        self.assertIn("          BASE_SHA: ${{ needs.line.outputs.base_sha }}\n", job)
+        line = (flows / "line.yml").read_text()
+        self.assertIn("ASK: ${{ !inputs.dry_run && !inputs.own_settings && '--ask' || '' }}", line)
+        self.assertTrue(line.rstrip().endswith("--dry-run $ASK"))
 
     def test_somebody_elses_branch_is_left_alone(self) -> None:
         there = {"git/ref/heads/factory/issue-7": {"object": {"sha": "c"}}}

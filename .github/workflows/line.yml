@@ -362,4 +362,6 @@ jobs:
         name: What would be published
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: PYTHONPATH=factory python3 -m factory.publish --target "$TARGET" --run run --repo target --run-url "$RUN_URL" --dry-run
+          # Only a real run of factory.yml has a publish job that reads the code. A private target ends here.
+          ASK: ${{ !inputs.dry_run && !inputs.own_settings && '--ask' || '' }}
+        run: PYTHONPATH=factory python3 -m factory.publish --target "$TARGET" --run run --repo target --run-url "$RUN_URL" --dry-run $ASK
