@@ -4,11 +4,11 @@
 
 DIR of --run holds run.json, and as far as the run got: classify.json, triage.json, result.json, change.patch,
 verify.json, review.json, proof.json, release-note.json, lessons.json, and the files of the repair in repair/. The
-repair is published when it passed everything, otherwise the first change. Only a first change the reviewer approved
-goes out as it is: after a review that blocked, the pull request is marked NEEDS_REVIEW, and after one that failed or is
-missing there is none. With --dry-run (the preview job) it shows what would be posted and gives a digest of those
-files. With --ask, for a run that can publish, it also shows the approval code. The real run gets that digest, refuses
-files the owner did not see, and writes nothing unless GitHub says that the owner approved with that code.
+repair is published when it passed everything, otherwise the first change. Every run ends in one of five outcomes: see
+OUTCOMES. A pull request is opened only for CHECKS_PASSED and NEEDS_REVIEW, and none after a review that failed or is
+missing. With --dry-run (the preview job) it shows what would be posted and gives a digest of those files. With --ask,
+for a run that can publish, it also shows the approval code. The real run gets that digest, refuses files the owner did
+not see, and writes nothing unless GitHub says that the owner approved with that code.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ import os
 import re
 import secrets
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from factory import gate, intake, lessons, report
 from factory.common import GitHub, GitHubError, branch_for, git, load_target, set_output, stop
@@ -43,6 +43,11 @@ def pick(run: Path) -> Path:
     return repair if good else run
 
 
+def published_change(run: Path) -> Path:
+    """The folder of the change that is meant for the owner: without findings there was nothing to repair."""
+    return pick(run) if judged(read(run / "review.json"))[0] == BLOCKED else run
+
+
 def total_cost(run: Path) -> tuple[float | None, list[str]]:
     """What the agents that ran cost together, None when nobody knows, and the ones that gave no cost."""
     names = {
@@ -59,7 +64,7 @@ def total_cost(run: Path) -> tuple[float | None, list[str]]:
     return (sum(known) if known else None), [who for who, cost in costs.items() if cost is None]
 
 
-def outcome(run: Path, chosen: Path) -> dict[str, Any]:
+def answered(run: Path, chosen: Path) -> dict[str, Any]:
     """The coder's answer, or that of the station that stopped the issue before the coder started."""
     kind = read(run / "classify.json")
     if not (run / "triage.json").exists() and kind.get("kind") in ("duplicate", "thanks"):
@@ -70,54 +75,120 @@ def outcome(run: Path, chosen: Path) -> dict[str, Any]:
     return read(chosen / "result.json") or {"ended": read(chosen / "cost.json").get("ended")}
 
 
+# How a run can end. None of these says that a change is right.
+OUTCOMES = {
+    report.CHECKS_PASSED: "the gate, a test that failed on the old code, the target's checks and the review all passed",
+    report.NEEDS_REVIEW: "there is a change that passed, and something about it that a person has to decide",
+    "UNABLE_TO_FIX": "an agent worked, and its change is not one that passes",
+    "NOTHING_TO_FIX": "the issue asks for no change: a duplicate, already fixed, a question, thanks",
+    "NOT_FINISHED": "the run stopped before there was a verdict; that says nothing about the issue or a change",
+}
+# How the coder ended without an answer: a fixed word for it, and what the owner reads.
 ENDED = {
-    "error_max_budget_usd": "The agent used up its share of the budget. Start again with a higher `budget_usd`.",
-    "error_max_turns": "The agent reached its limit of turns.",
+    "error_max_budget_usd": (
+        "budget",
+        "The agent used up its share of the budget. Start again with a higher `budget_usd`.",
+    ),
+    "error_max_turns": ("turns", "The agent reached its limit of turns."),
+    "no_answer": (
+        "no_answer",
+        "The agent left no readable answer, for example because its time was up. Its job's log says more.",
+    ),
+    "success": ("no_answer", "The agent ended without an answer in the form it was asked for."),
+    None: ("agent_job", "The agent's job did not run to its end: the machine or an install failed, or it was stopped."),
 }
 
 
+class Decision(NamedTuple):
+    """The action is "pr", "stop" or, when there is nothing to say, "none". The reasons are fixed words of ours."""
+
+    action: str
+    first: str
+    detail: str
+    outcome: str
+    reasons: list[str]
+
+
+def ended(outcome: str, reasons: list[str], action: str, first: str, detail: str = "") -> Decision:
+    return Decision(action, f"{outcome}: {first}", detail, outcome, reasons)
+
+
+NO_PROOF = "no changed test fails on the old code and passes twice on the new code, so nothing proves the change"
+STOPPED = "did not run to its end: it was stopped, ended in the middle or did not start"
+
+
+def failed_verify(verify: dict[str, Any]) -> Decision:
+    """A change that did not pass. What was stopped or could not start is no failed test and no failed check."""
+    failed: dict[str, list[str]] = {"checks": [], "tests": [], "no_proof": []}
+    stopped = []
+    for row in verify.get("checks", []):
+        if row.get("ended") is False:
+            stopped.append(f"- {report.code(row['command'])} {STOPPED}")
+        elif not row["passed"]:
+            failed["checks"].append(f"- {report.code(row['command'])} failed")
+    for row in verify.get("proof", []):
+        if row.get("new_code") == "not_finished":
+            stopped.append(f"- {report.code(row['module'])} {STOPPED}")
+        elif not row["passes_after"]:
+            failed["tests"].append(f"- {report.code(row['module'])} fails on the new code")
+    if report.proven(verify) == "none" and not stopped:
+        failed["no_proof"].append(f"- {NO_PROOF}")
+    rows = [row for found in failed.values() for row in found]
+    if stopped and not rows:
+        first = "The factory made a change, but its checks did not run to their end."
+        said = "No test and no check failed, so this says nothing certain about the change."
+        return ended("NOT_FINISHED", ["checks_stopped"], "stop", first, "\n".join([*stopped, "", said]))
+    first = "The factory made a change, but it did not pass the checks."
+    reasons = [name for name, found in failed.items() if found]
+    return ended("UNABLE_TO_FIX", reasons, "stop", first, "\n".join(rows + stopped))
+
+
 def decide(
-    result: dict[str, Any], verify: dict[str, Any], gate_problems: list[str], review: dict[str, Any]
-) -> tuple[str, str, str]:
-    """(action, first line, detail). The action is "pr", "stop" or, when there is nothing to say, "none"."""
-    status = result.get("status")
+    result: dict[str, Any],
+    verify: dict[str, Any],
+    gate_problems: list[str],
+    review: dict[str, Any],
+    repaired: bool = False,
+    stopped: str = "",
+) -> Decision:
+    """How the run ended and what is published. STOPPED is our word for what ended a run before its preview."""
+    if stopped:
+        return ended("NOT_FINISHED", [stopped], "none", "The run stopped before its preview.")
+    status, said = result.get("status"), report.clean(result.get("question"))
     if status == "thanks":
-        return "none", "Nothing to do: the owner's last comment only says thanks.", ""
+        return ended("NOTHING_TO_FIX", ["thanks"], "none", "The owner's last comment only says thanks.")
     if status == "duplicate":
         same = f"This looks like the same problem as #{int(result['original'])}. The factory did not start on it."
         ask = "If it is not the same, say in a comment what is different."
-        return "stop", same, f"{report.clean(result.get('question'))}\n\n{ask}"
+        return ended("NOTHING_TO_FIX", ["duplicate"], "stop", same, f"{said}\n\n{ask}")
     if status == "needs_info":
-        return "stop", "The factory needs an answer before it can go on.", report.clean(result.get("question"))
+        # Nothing is wrong and nothing is there to review: the next run goes on from the owner's answer.
+        first = "The factory needs an answer before it can go on."
+        return ended("NOT_FINISHED", ["needs_answer"], "stop", first, said)
     if status == "no_change":
-        return "stop", "The factory made no change.", report.clean(result.get("question"))
+        return ended("NOTHING_TO_FIX", ["no_change"], "stop", "The factory made no change.", said)
     if status != "done":
-        return (
-            "stop",
-            "The factory stopped before it had a result.",
-            ENDED.get(str(result.get("ended")), "The agent hit an error. Its job's log says which."),
-        )
+        other = ("agent_error", "The agent hit an error. Its job's log says which.")
+        reason, why = ENDED.get(result.get("ended"), other)
+        return ended("NOT_FINISHED", [reason], "stop", "The factory stopped before it had a result.", why)
     if gate_problems:
-        return "stop", "The factory made a change, but the gate refused it.", "\n".join(f"- {p}" for p in gate_problems)
+        rows = "\n".join(f"- {p}" for p in gate_problems)
+        return ended("UNABLE_TO_FIX", ["gate"], "stop", "The factory made a change, but the gate refused it.", rows)
     if not verify:
         why = "That says nothing about the change. The log of the `verify` job says what went wrong."
-        return "stop", "The factory made a change, but its checks did not run to their end.", why
+        first = "The factory made a change, but its checks did not run to their end."
+        return ended("NOT_FINISHED", ["verify_job"], "stop", first, why)
     if not verify.get("ok"):
-        failed = [f"- {report.code(c['command'])} failed" for c in verify.get("checks", []) if not c["passed"]]
-        if not any(p["fails_before"] for p in verify.get("proof", [])):
-            failed.append("- no changed test fails on the old code, so nothing proves the change")
-        failed += [
-            f"- {report.code(p['module'])} fails on the new code"
-            for p in verify.get("proof", [])
-            if not p["passes_after"]
-        ]
-        return "stop", "The factory made a change, but it did not pass the checks.", "\n".join(failed)
+        return failed_verify(verify)
     state, why = judged(review)
     if state == REVIEW_FAILED:
         again = 'The change below is NOT approved. "Re-run failed jobs" on this page starts the review again.'
         first = f"{REVIEW_FAILED}: the change passed the checks, but its review failed, so nothing is published."
-        return "none", first, f"What happened to the reviewer: {report.clean(why, 300)}.\n\n{again}"
-    return "pr", "", ""
+        detail = f"What happened to the reviewer: {report.clean(why, 300)}.\n\n{again}"
+        return ended("NOT_FINISHED", ["review"], "none", first, detail)
+    needs = report.needs_review(review, repaired, verify, result)
+    outcome = report.NEEDS_REVIEW if needs else report.CHECKS_PASSED
+    return ended(outcome, list(needs), "pr", "The factory opened a draft pull request.", " ".join(needs.values()))
 
 
 def same_change(api: GitHub, repo: Path, sha: str) -> bool:
@@ -290,32 +361,32 @@ def run_job() -> None:
     target = load_target(args.target)
     run = read(args.run / "run.json")
     review = read(args.run / "review.json")
-    blocked = judged(review)[0] == BLOCKED
-    chosen = pick(args.run) if blocked else args.run  # without findings there was nothing to repair
-    result, verify = outcome(args.run, chosen), read(chosen / "verify.json")
+    chosen = published_change(args.run)
+    result, verify = answered(args.run, chosen), read(chosen / "verify.json")
     run["cost_usd"], run["cost_missing"] = total_cost(args.run)
     issue = int(run["issue"])
     # The gate runs again here, on the patch itself. The proof and the checks are the verify job's word: it ran the
     # patch's code, shut in so that this code cannot reach the answer.
     found = gate.check(chosen / "change.patch", args.repo, target) if result.get("status") == "done" else []
-    action, first, detail = decide(result, verify, found, review)
+    action, first, detail, outcome, reasons = decide(result, verify, found, review, chosen != args.run)
     add, drop = new_labels(read(args.run / "classify.json").get("kind"), run.get("labels", []))
     note, learned = read(args.run / "release-note.json"), read(args.run / "lessons.json")
-    title = body = message = needs = ""
+    title = body = message = ""
     # Both a change to publish and one whose review failed are shown whole.
     shown = action == "pr" or (action == "none" and result.get("status") == "done")
     patch = (chosen / "change.patch").read_text("utf-8", "replace") if shown else ""
     if action == "pr":
         message = report.pr_title(result, issue)
         proofs = [read(folder / "proof.json") for folder in (args.run, args.run / "repair")]
-        repaired = chosen != args.run
-        needs = report.needs_review(review, repaired)
-        title = f"{report.NEEDS_REVIEW}: {message}" if needs else message
-        body = report.pr_body(result, verify, run, issue, args.run_url, review, repaired, note, learned, *proofs)
+        title = f"{outcome}: {message}" if outcome == report.NEEDS_REVIEW else message
+        body = report.pr_body(
+            result, verify, run, issue, args.run_url, review, chosen != args.run, note, learned, *proofs
+        )
     if args.dry_run:
         code = approval_code(seen, target, run) if args.ask and action != "none" else ""
         set_output(digest=seen, action=action, lessons_digest=lessons.digest(args.run / "lessons.json"))
         print(f"DRY RUN: nothing is pushed or posted.\naction: {action}\nbase: {run['base']}")
+        print(f"outcome: {outcome}{f' ({", ".join(reasons)})' if reasons else ''}")
         print(f"labels: add {add}, take off {drop}")
         if code:
             print(f"\nAPPROVAL CODE: {code}\n{ASK}\n")
@@ -361,11 +432,8 @@ def run_job() -> None:
                 "POST", "pulls", {"title": title, "body": body, "head": branch, "base": run["base"], "draft": True}
             )
         )
-        first, detail = (
-            "The factory opened a draft pull request.",
-            f"#{int(made['number'])}"
-            + (f" is marked {report.NEEDS_REVIEW}. {needs}" if needs else ", for you to check and merge."),
-        )
+        needs = f" is marked {report.NEEDS_REVIEW}. {detail}"
+        detail = f"#{int(made['number'])}" + (needs if detail else ", for you to check and merge.")
         if note.get("visible"):
             detail += f"\n\nWhat you will notice once it is merged and released:\n\n{report.clean(note['note'], 600)}"
     # An earlier try of this job may have got as far as the comment.

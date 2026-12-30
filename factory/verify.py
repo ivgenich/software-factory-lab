@@ -39,6 +39,7 @@ SUITE_END = 45 * 60  # seconds after this script started: verify.yml stops the j
 SUITE_AGAIN = 120  # seconds for the second run of what fails in the suite
 TAIL = 1500  # how much of a command's output goes to the log
 FAILED = evidence.FAILED
+NOT_RUN = re.compile(r"stopped after \d+ seconds|\S+ is not installed")  # all that run() says of such a command
 
 
 def is_jailed() -> bool:
@@ -148,7 +149,7 @@ def run(command: list[str], cwd: Path, timeout: float = TIMEOUT, copy: Path | No
         done = subprocess.run(
             command, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=timeout, check=False
         )
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired:  # this and the next one are read by NOT_RUN
         return False, f"stopped after {timeout:.0f} seconds"
     except FileNotFoundError:
         return False, f"{command[0]} is not installed"
@@ -308,7 +309,8 @@ def verify(patch: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
         report["removed_tests"] += [name for name in gone if not name.endswith(listed)]
     for command, passed, output in run_checks(repo, target):
         show(output[-TAIL:], f"--- {command}: {'pass' if passed else 'fail'}")
-        report["checks"].append({"command": command, "passed": passed})
+        ended = {"ended": False} if not passed and NOT_RUN.fullmatch(output) else {}
+        report["checks"].append({"command": command, "passed": passed} | ended)
     proven = report["evidence"] != "none" and all(p["passes_after"] for p in report["proof"])
     report["ok"] = proven and all(c["passed"] for c in report["checks"])
     if report["ok"]:

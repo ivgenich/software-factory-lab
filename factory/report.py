@@ -9,7 +9,8 @@ from factory.common import visible
 
 MARK = "<!-- factory-run -->"
 STOPPED = "<!-- factory-stopped -->"  # on the comment of a run that ended without a pull request
-NEEDS_REVIEW = "NEEDS_REVIEW"  # in front of the title of a pull request the reviewer did not approve
+# The two outcomes with a pull request; publish.py has the other three. NEEDS_REVIEW also stands in front of the title.
+CHECKS_PASSED, NEEDS_REVIEW = "CHECKS_PASSED", "NEEDS_REVIEW"
 
 
 def clean(text: Any, limit: int = 1200) -> str:
@@ -60,6 +61,12 @@ def failed_before(proof: dict[str, Any]) -> str:
         return "yes"
     weaker = {"not_loaded_before": "it could not be loaded there", "not_finished_before": "it did not finish there"}
     return weaker.get(proof.get("evidence", ""), "NO")
+
+
+def proven(verify: dict[str, Any]) -> str:
+    """The kind of evidence, see evidence.py. Files from before "evidence" existed only have a yes or no."""
+    old = "failed_before" if any(p["fails_before"] for p in verify.get("proof", [])) else "none"
+    return verify.get("evidence") or old
 
 
 def names(tests: list[str], limit: int = 5) -> str:
@@ -173,16 +180,62 @@ def shown(row: dict[str, Any], after: dict[str, Any], repaired: bool) -> str:
     return f"{text} After the repair {now}."
 
 
-def needs_review(review: dict[str, Any], repaired: bool) -> str:
-    """Why a person has to review the change before anything else, empty when the reviewer approved it."""
-    if review.get("verdict") == "approve":
-        return ""
-    if repaired:
-        return (
+def needs_review(
+    review: dict[str, Any], repaired: bool, verify: dict[str, Any], result: dict[str, Any]
+) -> dict[str, str]:
+    """What a person has to decide about a change that passed, by a fixed word for each. Empty for CHECKS_PASSED.
+
+    Only what bears on this change and that a person can settle. What says nothing about it, such as a suite that was
+    too long to compare or breaks that were not tried, stands in its section and marks nothing.
+    """
+    found = {}
+    if review.get("verdict") != "approve" and repaired:
+        found["repair_not_reviewed"] = (
             "The reviewer blocked the first version. This is the coder's repair of it: it passed the checks, but it "
             "was not reviewed again."
         )
-    return "The reviewer blocked this change, and no repair of it passed the checks. What it found is still open."
+    elif review.get("verdict") != "approve":
+        found["review_blocked"] = (
+            "The reviewer blocked this change, and no repair of it passed the checks. What it found is still open."
+        )
+    for name, yes, words in (
+        ("weaker_evidence", proven(verify) != "failed_before", "No test is known to run and fail on the old code."),
+        (
+            "suite_fails_now",
+            (verify.get("suite") or {}).get("fails_now"),
+            "Tests of the target's whole suite fail now and did not before.",
+        ),
+        (
+            "unstable_tests",
+            any(p.get("unstable") for p in verify.get("proof", [])),
+            "Changed tests gave different results in two runs of the same code.",
+        ),
+        (
+            "tests_lost",
+            verify.get("removed_tests") or verify.get("skipped_now"),
+            "Old tests are removed, renamed or skipped now.",
+        ),
+        (
+            "requirement_without_test",
+            any(not str(r.get("test") or "").strip() for r in result.get("requirements", [])),
+            "The coder names no test for at least one requirement.",
+        ),
+    ):
+        if yes:
+            found[name] = words
+    return found
+
+
+def banner(needs: dict[str, str], verify: dict[str, Any]) -> str:
+    """The outcome at the top of a pull request."""
+    if needs:
+        return f"> **{NEEDS_REVIEW}: review this yourself before you merge it.** {' '.join(needs.values())}"
+    compared = "suite" not in verify or verify["suite"].get("state") == "compared"
+    return (
+        f"> **{CHECKS_PASSED}.** A test that failed on the old code passes now, the target's checks pass, and a second "
+        "agent found nothing that blocks the change. None of this replaces your own review."
+        + ("" if compared else " The target's whole test suite was not, or not wholly, compared: see below.")
+    )
 
 
 def reviewed(
@@ -247,11 +300,11 @@ def pr_body(
     asked = [f"| {line(r['requirement'])} | {line(r['test']) or 'no test'} |" for r in result.get("requirements", [])]
     proof = [f"| {code(p['module'])} | {failed_before(p)} | {passes(p)} |" for p in verify["proof"]]
     checks = [f"- {'passed' if c['passed'] else 'FAILED'}: {code(c['command'])}" for c in verify["checks"]]
-    needs = needs_review(review, repaired)
     return "\n".join(
         [
             MARK,
-            *([f"> **{NEEDS_REVIEW}: review this yourself before you merge it.** {needs}", ""] if needs else []),
+            banner(needs_review(review, repaired, verify, result), verify),
+            "",
             "## What and why",
             "",
             quoted(result.get("summary")),
@@ -302,9 +355,9 @@ def pr_body(
     )
 
 
-def comment(outcome: str, detail: str, run: dict[str, Any], run_url: str, stopped: bool = False) -> str:
+def comment(first: str, detail: str, run: dict[str, Any], run_url: str, stopped: bool = False) -> str:
     mark = f"{MARK}{STOPPED}" if stopped else MARK
-    return f"{mark}\n{outcome}\n\n{detail}\n\nCost: {money(run)}. [Run]({run_url})"
+    return f"{mark}\n{first}\n\n{detail}\n\nCost: {money(run)}. [Run]({run_url})"
 
 
 def said_before(body: str) -> str:

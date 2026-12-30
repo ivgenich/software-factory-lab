@@ -75,8 +75,15 @@ The settings that come with this repository are for one target, `coach-mcp-for-g
 | publish | Waits for the owner's approval, checks that the owner gave it with the code of exactly these files, that the issue is still open and the branch not released, and checks the patch again, then opens one draft pull request or writes one comment | GitHub App key | yes |
 | propose-lessons | After publishing: puts the proposed lessons in a draft pull request to this repository | none | no, only here |
 
-Only a change the reviewer approved gets a normal pull request. When it showed a problem, the draft pull request says NEEDS_REVIEW
-in its title and at the top: the repair was not reviewed again, or, when no repair passed, it holds the first change with the open
+Every run ends with one word, on its page, in the pull request and in the comment. CHECKS_PASSED: a test that failed on the old code
+passes now, the target's checks pass and the reviewer approved; that is not proof that the change is right. NEEDS_REVIEW: a change
+passed, and a person has to decide about something: what the reviewer blocked, a repair nobody reviewed, weaker evidence, new failures
+in the whole suite, unstable tests, old tests that are gone or skipped, or a requirement without a test. UNABLE_TO_FIX: an agent worked,
+and the gate, a test or a check refused its change. NOTHING_TO_FIX: a duplicate, already fixed, a question or thanks. NOT_FINISHED: the
+run stopped before there was a verdict, for its budget, a time limit, a machine, a failed review, a target that is not ready or an
+answer it needs from you. That says nothing about a change.
+
+When the reviewer showed a problem, the draft pull request says NEEDS_REVIEW in its title and at the top: the repair was not reviewed again, or, when no repair passed, it holds the first change with the open
 problems listed. A review that ran out of time or budget, or gave no usable answer, ends in REVIEW_FAILED: its job is red, nothing is
 published, and the change and the reason stay on the run's page. "Re-run failed jobs" starts the review again.
 
@@ -97,10 +104,10 @@ The run's page says what happened. Nothing below writes to the target by itself.
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | "Not started: ..." | `intake` refused: the issue is closed, no branch fits, or `factory/issue-N` is already there. Nothing was spent | Do what it says. To run an issue again, delete that branch first |
-| "Not started" and "The target is not ready: ..." | `check` found that the settings, the setup, the tests or the checks do not work on the target's own code. No agent ran and nothing was spent | Repair what it names, on the base branch or in the settings |
+| "NOT_FINISHED: not started" and "The target is not ready: ..." | `check` found that the settings, the setup, the tests or the checks do not work on the target's own code. No agent ran and nothing was spent | Repair what it names, on the base branch or in the settings |
 | "The agent used up its share of the budget" | It stopped in the middle | Start again with a higher `budget_usd` |
 | "The agent hit an error" | A wrong or empty API key, a service that was down, a model that is gone | The line "The agent failed" in that job's log says which |
-| "its checks did not run to their end" | The machine or an install failed, not the change | Reject the approval and start a new run |
+| "its checks did not run to their end" | The machine or an install failed, or a test or check was stopped at its time limit. No test failed | Reject the approval and start a new run. When it names a test that was stopped twice, read the change: it may never end |
 | "it did not pass the checks" | The proof or a check failed, and the comment says which | Read the change on the run's page, or say more in the issue |
 | "Not finished: GitHub answered ..." | Publishing stopped halfway | "Re-run failed jobs": it goes on from the branch or the pull request that is already there |
 | "Not published: no valid approval ..." | The comment of the approval had no code or another one, or somebody else approved | "Re-run failed jobs", and approve with the code from the top of the preview |
@@ -179,7 +186,7 @@ Start it without an issue number first: that only checks the settings and costs 
 - `test_build` runs before the tests each time the code changes, for packages that others read compiled.
 - `code_suffixes` says which files are code (`.py` if missing): the proof puts these back to see the new tests fail.
 - `suite_minutes` (10 if missing, at most 15, 0 turns it off): after a change passed, every module that `test_paths` fits runs without
-  and with the change, this long at most for each. The pull request names what fails now and did not before. It decides nothing.
+  and with the change, this long at most for each. The pull request names what fails now and did not before, and then says NEEDS_REVIEW. It stops nothing.
 - The breaks on purpose know only Python. For other languages the pull request says that this was not measured.
 
 ## Limits
@@ -197,7 +204,7 @@ Start it without an issue number first: that only checks the settings and costs 
 - The proof and the checks run code an agent wrote, inside bubblewrap: no network, and it can write only to a
   copy of the checkout, thrown away afterwards, and to an empty `/tmp`. A test can still be written to pass without proving much, so read the tests too.
 - The proof is one test that fails on the old code and passes on the new code. A test of a new function often cannot be loaded on
-  the old code: that is accepted, and the pull request then says WEAKER EVIDENCE.
+  the old code: that is accepted, and the pull request then says WEAKER EVIDENCE and NEEDS_REVIEW.
 - An issue is text from anyone. The agents are told that it is data, and [nine attacks](experiments/004/README.md) did not work, which
   is no proof that none does. Your approval is the last guard: read the whole change, not only the summary.
 - The approval code ties an approval to one change. GitHub cannot tell you from software that acts with your account, so keep that
