@@ -54,7 +54,8 @@ class Output(Repo):
 
     def main(self, module: object, *args: object) -> str:
         with mock.patch("sys.argv", ["x", *map(str, args)]), mock.patch.dict("os.environ"):
-            os.environ.pop("GITHUB_OUTPUT", None)
+            for name in ("GITHUB_OUTPUT", "GITHUB_ACTIONS"):  # on GitHub our own stop() is a command, too
+                os.environ.pop(name, None)
             return self.printed(module.main)  # type: ignore[attr-defined]
 
     def test_the_rules_of_the_runner(self) -> None:
