@@ -69,7 +69,10 @@ The first two lead to a draft pull request. None of them says that a change is r
 
 Small samples, all on the owner's own repositories. [All results](docs/results.md), the bad ones too:
 
-- **Python, 10 past bugs:** the line opened a right fix for **8 of 10**. One agent with a short prompt did it for 9 of 10.
+- **Python, 10 harder past bugs, told vaguely as a user would:** a right fix for **9 of 10** and one wrong one, for $1.15 to $3.33 each.
+  With so few cases the real share could be anywhere from about 55 % to almost 100 %.
+- **Python, 10 easier past bugs with precise issues:** an early version of the line opened a right fix for **8 of 10**, and one agent with
+  a short prompt for 9 of 10. These are other bugs, so the 9 above is not a sign of progress.
 - **TypeScript, 7 real bugs in a private repository:** **7 of 7** fixed, for about $1 each. The issues were precise, which makes it
   easier, and you cannot check this one yourself.
 - The reviewer caught **10 of 10** mistakes that we had planted, but found only **3 of 13** real bugs in old changes.

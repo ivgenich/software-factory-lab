@@ -1,7 +1,7 @@
 # The whole way of a change on past bugs with vague issues: coder, checks, reviewer, its tests, repair. No key to any target
 # repository, and nothing is published. What the agents wrote runs only in the jobs without the model's key.
 name: Path experiment
-run-name: "Path experiment ${{ inputs.experiment }}${{ inputs.paid && '' || ' (only the free check)' }}"
+run-name: "Path experiment ${{ inputs.experiment }}${{ !inputs.paid && ' (only the free check)' || '' }}"
 
 on:
   workflow_dispatch:

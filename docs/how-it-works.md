@@ -124,7 +124,8 @@ The files `*_experiment.py`, `experiment.py` and `planner.py` in `factory/` are 
 
 As of 30 December 2026. This repository's tests cover these parts, but no whole run on GitHub has used them:
 
-- the repair round, the lessons and the run of the reviewer's tests, which start when the reviewer blocks a change;
+- the repair round, the lessons and the run of the reviewer's tests, which start when the reviewer blocks a change.
+  [Experiment 10](../experiments/010/README.md) used the repair and those tests, in a workflow of its own;
 - the outcomes UNABLE_TO_FIX, NOTHING_TO_FIX and NOT_FINISHED;
 - an approval without the code or with a wrong one;
 - "Re-run failed jobs" together with the check that every verdict is about the same patch.

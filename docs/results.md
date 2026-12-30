@@ -1,6 +1,6 @@
 # What was measured
 
-Nine experiments, all from 29 and 30 December 2026. Each one has a folder with its cases, a prediction written before the paid run
+Ten experiments, all from 29 and 30 December 2026. Each one has a folder with its cases, a prediction written before the paid run
 where there was one, and its own README with the full result. The numbers here come from those READMEs.
 
 **Read them with these limits in mind:**
@@ -24,6 +24,7 @@ where there was one, and its own README with the full result. The numbers here c
 | [7](#7-would-the-tests-notice-a-mistake) | Would the tests notice a mistake? | It finds weak tests, and none of the 10 wrong changes | no AI |
 | [8](#8-can-the-reviewer-show-each-problem-and-does-the-repair-help) | Does a repair round help? | 9 of 10 wrong changes became right | $11.76 and $2.67 |
 | [9](#9-would-the-reviewer-have-seen-the-bugs-that-were-found-later) | Does the reviewer find real old bugs? | 3 of 13 | $6.90 |
+| [10](#10-what-happens-with-vague-issues) | What happens with vague issues? | 9 of 10 right fixes, through the whole line | $22.59 |
 
 ## 1. Is the factory better than one agent?
 
@@ -171,6 +172,24 @@ bug that somebody repaired in a later commit.
 
 **Limit:** with 13 cases the real share could be anywhere from one in twenty to one in two. Bugs that nobody has found yet are not in the
 list. The reviews themselves are only encrypted in the logs of the runs, because some of the problems they name were still open.
+
+## 10. What happens with vague issues?
+
+[Experiment 10](../experiments/010/README.md). Ten harder past bugs, told the way a user would: what they saw, without a file, a function or
+a field. It is the first experiment with the coder, the checks, the reviewer, its tests and the repair together.
+
+| Right before the review | Right in the end | Wrong opened | Nothing opened | Cost | Per case |
+| --- | --- | --- | --- | --- | --- |
+| 9 | 9 | 1 | 0 | $22.59 | $1.15 to $3.33 |
+
+- The prediction was 6 right and 3 wrong.
+- The one wrong change does what the issue asks in a later check through the sign-in itself. Our hidden test looked inside the store. The
+  score stays as it was counted.
+- The reviewer rejected two changes that counted as right, both for a real fault that our hidden tests had missed. Both were repaired.
+- It cannot be compared with experiment 1: other bugs, and another version of the line.
+
+**Limit:** ten hand-picked bugs of one repository, one run each. With 9 of 10 the real share could be anywhere from about 55 % to almost
+100 %. Claude wrote the issues, after reading the real fixes, and the hidden tests.
 
 ## Runs on a private TypeScript repository
 
