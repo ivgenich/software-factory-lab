@@ -114,6 +114,7 @@ def main() -> None:
         parser.add_argument(name, required=True, type=Path)
     args = parser.parse_args()
     review = json.loads(args.review.read_text("utf-8"))
+    verify.check_jail(args.repo)
     rows = prove(args.patch, review, args.repo, load_target(args.target))
     write_json(args.out, {"findings": rows})
     print(json.dumps(rows, indent=2))

@@ -106,7 +106,8 @@ jobs:
   # A short look before the dear one: is there something to do here, and is it clear what? It cannot change a file.
   triage:
     needs: [intake, classify]
-    if: ${{ needs.classify.outputs.next != 'stop' }}
+    # A classifier that broke down is no reason to stop.
+    if: ${{ !cancelled() && needs.intake.result == 'success' && needs.classify.outputs.next != 'stop' }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -124,7 +125,7 @@ jobs:
   build:
     needs: [intake, triage]
     # No answer from triage is no reason to stop: the coder can still say no by itself.
-    if: ${{ needs.triage.result == 'success' && (needs.triage.outputs.decision == 'go' || needs.triage.outputs.decision == '') }}
+    if: ${{ !cancelled() && needs.triage.result != 'skipped' && (needs.triage.outputs.decision == 'go' || needs.triage.outputs.decision == '') }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -140,8 +141,10 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
   # Runs what the agent wrote.
+  # Runs only for a change the coder calls done: any other is not published, so nothing more is spent on it.
   verify:
     needs: [intake, build]
+    if: ${{ !cancelled() && needs.build.outputs.status == 'done' }}
     uses: ./.github/workflows/verify.yml
     permissions:
       contents: read
@@ -157,7 +160,7 @@ jobs:
   # and what is left of them goes into the pull request.
   review:
     needs: [intake, verify]
-    if: ${{ needs.verify.outputs.ok == 'true' }}
+    if: ${{ !cancelled() && needs.verify.outputs.ok == 'true' }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -175,7 +178,7 @@ jobs:
   # A script runs the reviewer's own tests. It drops no finding: it only says which ones a test shows.
   prove:
     needs: [intake, review]
-    if: ${{ needs.review.outputs.verdict == 'reject' }}
+    if: ${{ !cancelled() && needs.review.outputs.verdict == 'reject' }}
     uses: ./.github/workflows/prove.yml
     permissions:
       contents: read
@@ -206,7 +209,7 @@ jobs:
 
   verify-repair:
     needs: [intake, repair]
-    if: ${{ !cancelled() && needs.repair.result == 'success' }}
+    if: ${{ !cancelled() && needs.repair.outputs.status == 'done' }}
     uses: ./.github/workflows/verify.yml
     permissions:
       contents: read

@@ -46,8 +46,9 @@ def run(
     """The outcome of one module, and what the command printed. START runs a command in a folder."""
     folder = package(module, repo)
     path = (repo / module).relative_to(folder).as_posix()
-    with tempfile.TemporaryDirectory(prefix="factory-") as scratch:
-        report = Path(scratch) / "report.json"
+    # Inside the checkout: the jail of verify.py lets nothing else out.
+    with tempfile.TemporaryDirectory(prefix=".factory-report-", dir=repo) as scratch:
+        report = Path(scratch).resolve() / "report.json"
         command = [part.replace("{path}", path).replace("{report}", str(report)) for part in target["test_command"]]
         passed, output = start(command, folder)
         try:

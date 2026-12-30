@@ -4,14 +4,94 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 ROOT = Path(__file__).resolve().parent.parent
 API = "https://api.github.com"
+WAITS = (2, 8)  # seconds before a read is tried again
+# What a person does not see and a model does: tags, text direction, zero width, and control characters.
+HIDDEN = re.compile(
+    "[\U000e0000-\U000e01ef\u202a-\u202e\u2066-\u2069\u200b\u200e\u200f\u2060-\u2064\ufeff"
+    "\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]"
+)
+SETTINGS: dict[str, type] = {
+    "repo": str,
+    "owner": str,
+    "app_login": str,
+    "python": str,
+    "rules_file": str,
+    "release_note_language": str,
+    "setup": list,
+    "base_branch_pattern": str,
+    "forbidden_paths": list,
+    "allowed_exceptions": list,
+    "test_paths": list,
+    "max_files": int,
+    "max_changed_lines": int,
+    "test_command": list,
+    "test_cwd": str,
+    "checks": list,
+}
+JEST: dict[str, type] = {"node": str, "review_test_name": str, "code_suffixes": list}
+
+
+def visible(text: str) -> str:
+    """The text without what a person reading it would not see."""
+    return HIDDEN.sub("", text)
+
+
+def stop(why: str) -> NoReturn:
+    """End this job with a reason the owner sees on the run's page, not only in the log."""
+    text = " ".join(why.split())
+    if os.environ.get("GITHUB_ACTIONS"):
+        print(f"::error::{text.replace('%', '%25')}")
+    raise SystemExit(text)
+
+
+def wrong_settings(target: dict[str, Any]) -> list[str]:
+    """What is missing or cannot work in a target's settings."""
+    jest = target.get("test_format") == "jest"
+    found = [
+        f"`{key}` is missing or is not a {kind.__name__}"
+        for key, kind in (SETTINGS | JEST if jest else SETTINGS).items()
+        if not isinstance(target.get(key), kind) and not (jest and key == "test_cwd")
+    ]
+    if found:
+        return found
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", target["repo"]):
+        found.append("`repo` is not OWNER/NAME")
+    try:
+        re.compile(target["base_branch_pattern"])
+    except re.error as error:
+        found.append(f"`base_branch_pattern` is no regular expression: {error}")
+    version = re.fullmatch(r"3\.(\d+)", target["python"])
+    if not version or int(version[1]) < 12:
+        found.append("`python` has to be 3.12 or later: the factory's own scripts run on it too")
+    for key in ("setup", "checks", "test_build"):
+        if not all(isinstance(c, list) and c and all(isinstance(p, str) for p in c) for c in target.get(key, [])):
+            found.append(f"`{key}` has to be a list of commands, each a list of words")
+    if target.get("test_format", "unittest") not in ("unittest", "jest"):
+        found.append("`test_format` has to be unittest or jest")
+    if jest:
+        words = " ".join(map(str, target["test_command"]))
+        found += [
+            f"`test_command` does not say where {word} goes" for word in ("{path}", "{report}") if word not in words
+        ]
+        if not target["test_paths"]:
+            found.append("`test_paths` is empty")
+        return found
+    if not target["test_paths"] or not all("/tests/" in str(path) for path in target["test_paths"]):
+        # verify.py tells tests from code by this folder. Without it a test that proves nothing would pass.
+        found.append("every entry of `test_paths` has to have a folder `tests` inside another folder, as in app/tests/")
+    if not any("{name}" in str(part) for part in target["test_command"]):
+        found.append("`test_command` does not say where the module's {name} goes")
+    return found
 
 
 def settings_dir() -> Path:
@@ -22,7 +102,13 @@ def settings_dir() -> Path:
 def load_target(name: str) -> dict[str, Any]:
     if not name.replace("-", "").replace("_", "").isalnum():
         raise ValueError(f"bad target name: {name!r}")
-    return json.loads((settings_dir() / f"{name}.json").read_text("utf-8"))
+    target = json.loads((settings_dir() / f"{name}.json").read_text("utf-8"))
+    found = wrong_settings(target)
+    if not (settings_dir() / f"{name}.md").exists():
+        found.append(f"{name}.md, the notes for the agents, does not exist")
+    if found:
+        stop(f"{name}.json cannot be used: {'; '.join(found)}.")
+    return target
 
 
 def branch_for(issue: int) -> str:
@@ -34,6 +120,24 @@ def git(*args: str, cwd: Path, env: dict[str, str] | None = None) -> str:
     if done.returncode:
         raise RuntimeError(f"git {args[0]} failed: {done.stderr.strip()[:500]}")
     return done.stdout
+
+
+class GitHubError(RuntimeError):
+    def __init__(self, code: int, text: str) -> None:
+        super().__init__(text)
+        self.code = code
+
+
+def reason(error: urllib.error.HTTPError) -> str:
+    """GitHub's own words about an error, short and on one line."""
+    try:
+        said = json.loads(error.read())
+        more = [str(e.get("message") or e.get("code") or "") if isinstance(e, dict) else str(e) for e in said["errors"]]
+    except (KeyError, TypeError):
+        more = []
+    except (OSError, ValueError):
+        return ""
+    return " ".join(" ".join([str(said.get("message", "")), *more]).split())[:300] if isinstance(said, dict) else ""
 
 
 class GitHub:
@@ -54,11 +158,30 @@ class GitHub:
                 "User-Agent": "factory",
             },
         )
+        # Only a read is tried again: a write that failed on the way back may have happened.
+        for wait in (*WAITS, None) if method == "GET" else (None,):
+            try:
+                with urllib.request.urlopen(request, timeout=30) as answer:
+                    return json.loads(answer.read() or b"null")
+            except urllib.error.HTTPError as error:
+                if wait is None or (error.code != 429 and error.code < 500):
+                    said = reason(error)
+                    text = f"GitHub answered {error.code} to {method} {path}" + (f": {said}" if said else "")
+                    raise GitHubError(error.code, text) from error
+            except OSError as error:
+                if wait is None:
+                    raise GitHubError(0, f"GitHub did not answer {method} {path}: {type(error).__name__}") from error
+            time.sleep(wait)
+        raise AssertionError("not reached")
+
+    def find(self, path: str) -> Any:
+        """What is at PATH, or None when nothing is."""
         try:
-            with urllib.request.urlopen(request, timeout=30) as answer:
-                return json.loads(answer.read() or b"null")
-        except urllib.error.HTTPError as error:
-            raise RuntimeError(f"GitHub answered {error.code} to {method} {path}") from error
+            return self.call("GET", path)
+        except GitHubError as error:
+            if error.code == 404:
+                return None
+            raise
 
     def pages(self, path: str) -> list[Any]:
         rows: list[Any] = []

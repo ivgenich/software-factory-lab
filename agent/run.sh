@@ -56,3 +56,16 @@ claude --bare -p \
 	--output-format json --json-schema "$(cat "$schema")" \
 	--no-session-persistence <"$task" >"$answer" || code=$?
 echo "claude ended with $code"
+# Why it failed, for the owner. The words in front keep GitHub from reading a "::" line as a command.
+python3 - "$answer" <<'PY'
+import json, sys
+try:
+    answer = json.load(open(sys.argv[1], encoding="utf-8"))
+except (OSError, ValueError):
+    answer = None
+if not isinstance(answer, dict):
+    answer = {"is_error": True, "result": "it left no readable answer"}
+if answer.get("is_error", True) or answer.get("subtype") != "success":
+    why = " ".join(str(answer.get("result") or answer.get("errors") or "no reason given").split())[:300]
+    print(f"The agent failed: {answer.get('subtype')}, status {answer.get('api_error_status')}: {why}")
+PY

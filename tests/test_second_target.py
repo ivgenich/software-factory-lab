@@ -17,8 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from test_factory import Repo, sh  # noqa: E402
 from test_review import FOUND  # noqa: E402
 
-from factory import intake, jest, prove, report  # noqa: E402
-from factory.common import load_target  # noqa: E402
+from factory import jest, prove, report, verify  # noqa: E402
+from factory.common import load_target, wrong_settings  # noqa: E402
 
 # Stands in for Jest: each line "add(1, 2) == 3" of a test module is one test. Its report has the form of Jest's.
 JEST = """
@@ -60,12 +60,18 @@ class JestTarget(Repo):
             "max_changed_lines": 600,
             "checks": [],
         }
-        for name, text in {"services/one/package.json": "{}", CODE: OLD}.items():
+        self.commit({"services/one/package.json": "{}", CODE: OLD})
+
+    def stage(self, files: dict[str, str]) -> None:
+        for name, text in files.items():
             path = self.repo / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
         sh(self.repo, "add", "-A")
-        sh(self.repo, "commit", "-qm", "monorepo")
+
+    def commit(self, files: dict[str, str]) -> None:
+        self.stage(files)
+        sh(self.repo, "commit", "-qm", "more")
 
     def test_the_proof(self) -> None:
         found = self.verified({CODE: NEW, SPEC: "add(1, 2) == 3\n"})
@@ -85,6 +91,12 @@ class JestTarget(Repo):
     def test_code_that_does_not_compile_never_passes(self) -> None:
         self.target["test_build"] = [[sys.executable, "-c", "raise SystemExit(1)"]]
         self.assertFalse(self.verified({CODE: NEW, SPEC: "add(1, 2) == 3\n"})["ok"])
+
+    def test_a_removed_test_is_named(self) -> None:
+        old = "it('adds', () => {});\nit('stays', () => {});\n"
+        self.commit({SPEC: old})
+        self.stage({SPEC: old.replace("it('adds', () => {});\n", "")})
+        self.assertEqual(verify.removed_tests([SPEC], self.repo), ["calc.spec.ts: adds"])
 
     def proved(self, source: str, code: str) -> dict:
         patch = self.patch({CODE: code, SPEC: "add(1, 2) == 3\n"})
@@ -109,14 +121,25 @@ class JestTarget(Repo):
 
 
 class Settings(unittest.TestCase):
-    def test_a_fixed_base_branch(self) -> None:
-        self.assertEqual(intake.base_of(["main", "rc-1.0.0"], [], {"base_branch": "main"}), "main")
-        self.assertIsNone(intake.base_of(["dev"], [], {"base_branch": "main"}))
-
     def test_settings_in_the_target_itself(self) -> None:
         with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"TARGET_DIR": folder}):
-            (Path(folder) / "one.json").write_text(json.dumps({"repo": "me/one"}))
+            settings = json.loads((Path(__file__).parent.parent / "docs/target-template.json").read_text())
+            settings |= {
+                "node": "22",
+                "test_format": "jest",
+                "code_suffixes": [".ts"],
+                "review_test_name": "r-{number}.spec.ts",
+            }
+            settings |= {
+                "repo": "me/one",
+                "test_paths": ["src/*.spec.ts"],
+                "test_command": ["jest", "{path}", "{report}"],
+            }
+            del settings["test_cwd"]
+            (Path(folder) / "one.json").write_text(json.dumps(settings))
+            (Path(folder) / "one.md").write_text("notes")
             self.assertEqual(load_target("one")["repo"], "me/one")
+            self.assertIn("{report}", " ".join(wrong_settings(settings | {"test_command": ["jest", "{path}"]})))
         with mock.patch.dict(os.environ, {"TARGET_DIR": ""}):
             self.assertIn("coach", load_target("coach-mcp-for-garmin")["repo"])
 

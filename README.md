@@ -1,26 +1,76 @@
 # software-factory-lab
 
-One GitHub issue in, one draft pull request or one comment out. Claude agents (a classifier, triage, a coder, a
-reviewer, and two that write the release note and the lessons) with plain scripts around them, started by hand. Its first real run turned
-[an issue](https://github.com/ivgenich/coach-mcp-for-garmin/issues/47) into
+One GitHub issue in, one draft pull request or one comment out. Claude agents do the thinking (a classifier, triage, a coder,
+a reviewer, and two that write the release note and the lessons), plain scripts check their work, and a person approves the
+result before anything is written to the target repository.
+
+Its first real run turned [an issue](https://github.com/ivgenich/coach-mcp-for-garmin/issues/47) into
 [a draft pull request](https://github.com/ivgenich/coach-mcp-for-garmin/pull/48) for about $0.27, before there was a reviewer.
+A dry run of the whole line on another issue [cost $0.74](https://github.com/ivgenich/software-factory-lab/actions/runs/52593765122).
+
+- [Try it on your own repository](#try-it-on-your-own-repository): what it needs, and a first run that writes nothing
+- [How a run goes](#how-a-run-goes)
+- [When something goes wrong](#when-something-goes-wrong)
+- [Limits](#limits): what it does not protect you from
+- [Folders](#folders) and [experiments](experiments/): what was measured, with the results
+
+## Try it on your own repository
+
+What your repository has to be today:
+
+- **Public.** The first job reads it without a key of yours, and the logs of a run here, with the whole change in them, are as
+  public as this repository.
+- **Python 3.12 or later, with tests that print what `unittest` prints**, in a folder `tests` inside another folder, such as
+  `app/tests/test_*.py`. The proof reads that output. pytest's is not understood.
+- With a file of rules for agents (`AGENTS.md` or another name). It can be short.
+
+The settings that come with this repository are for one target, `coach-mcp-for-garmin`. To use yours:
+
+1. **Fork this repository** and turn on Actions in the fork (its Actions tab asks).
+2. **Describe your repository.** Copy [`docs/target-template.json`](docs/target-template.json) to `targets/NAME.json` and fill it
+   in: how to install what the tests need, how to run one test module (`{name}` is its file name), the checks every change has to
+   pass, and the files no change may touch. Write `targets/NAME.md`: a few lines for the agents on where tests go and how to run them.
+   Leave the two `coach-mcp-for-garmin` files: this repository's own tests use them.
+3. **Put NAME in the workflows**: `options` in `factory.yml`, `try-notes.yml` and `check-target.yml`, the default in `check-target.yml`
+   and `--target` in `watch.yml`.
+4. **Start `Check target`** from the Actions tab. It costs nothing: it installs your repository, runs one test module and all checks
+   on your own code, and names what does not work.
+5. **Add the secret `ANTHROPIC_API_KEY`** (Settings, Secrets and variables, Actions), and set a spend limit on that key in the
+   Claude Console.
+6. **Start `Factory`** with an issue number of your repository and `dry_run` on, which is the default. It spends at most `budget_usd`
+   and writes nothing: the pull request it would open is on the run's page.
+
+### To let it open pull requests
+
+1. Make a [GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) with
+   read and write access to contents, issues and pull requests, without a webhook, and install it on the target repository only. Its
+   name with `[bot]` behind it is `app_login` in your settings file.
+2. In this repository make an environment `publish` (Settings, Environments):
+   - **Required reviewers: you. Without this nobody is asked, and every real run publishes by itself.** Leave "Prevent
+     self-review" off when you work alone.
+   - Deployment branches: only `main`.
+   - Secret `FACTORY_APP_KEY`: the App's private key. Variables `FACTORY_APP_ID`, `FACTORY_GIT_NAME` and `FACTORY_GIT_EMAIL`, which has
+     to be a GitHub noreply address.
+3. When your repository's rules for agents forbid pushing, add a line that lets the publish job push `factory/issue-N` and open a
+   draft pull request.
+4. Start `Factory` with `dry_run` off. It stops before the publish job and asks for your approval, with the whole change on the page.
 
 ## How a run goes
 
 | Job | What it does | Secret | Can write to the target |
 | --- | --- | --- | --- |
-| intake | Reads the issue, the owner's comments and what an earlier run asked, picks the open `rc-X.Y.Z` branch | none | no |
+| intake | Reads the issue, the owner's comments and what an earlier run asked, picks the branch to start from: the newest one that fits `base_branch_pattern` and has no tag yet | none | no |
 | classify | One question to a small model without tools: what kind of issue is this? A duplicate of an open issue ends the run with one comment, a reply that only says thanks ends it without one | Claude API key | no |
 | triage | An agent without an edit tool looks whether there is something to do and whether it is clear. If not, the run ends with one comment | Claude API key | no |
 | build | One agent writes a proof test and the fix; its changes become a patch | Claude API key | no |
-| verify | Checks the patch, runs its tests on the old and the new code, then the linters. A change that passed is then broken on purpose, to see [what its tests do not notice](experiments/007/README.md); that is only information | none | no |
+| verify | Only for a change the coder calls done. Checks the patch, runs its tests on the old and the new code, then the linters, all shut in without network and away from the script that judges them. A change that passed is then broken on purpose, to see [what its tests do not notice](experiments/007/README.md); that is only information | none | no |
 | review | A second agent tries to break a change that passed. It sees the issue and the change, not what the coder says. For each problem that must be repaired it writes a test | Claude API key | no |
 | prove | Runs the reviewer's tests on the change: does each problem really [show up](experiments/008/README.md)? After a repair they run again | none | no |
 | repair | Only when the reviewer showed a problem: the coder gets the findings once, and `verify` runs again | Claude API key | no |
 | release-note | An agent that can only read files says in plain words what users will notice, or that they will notice nothing | Claude API key | no |
 | lessons | Only when the reviewer showed a problem: an agent that can only read files proposes a rule or a test that would have caught it earlier | Claude API key | no |
-| preview | Shows the pull request and the whole change on the run's page | none | no |
-| publish | Waits for the owner's approval, checks that these are the files the preview showed and checks the patch again, then opens one draft pull request or writes one comment | GitHub App key | yes |
+| preview | Shows the pull request, the whole change and the issue as the agents read it on the run's page | none | no |
+| publish | Waits for the owner's approval, checks that these are the files the preview showed, that the issue is still open and the branch not released, and checks the patch again, then opens one draft pull request or writes one comment | GitHub App key | yes |
 | propose-lessons | After publishing: puts the proposed lessons in a draft pull request to this repository | none | no, only here |
 
 The reviewer cannot stop a change: when the repair does not pass, the first change goes into the pull request with the open
@@ -29,11 +79,27 @@ right and broke none of the six right ones it got.
 
 The kind also gives the issue its label (`bug`, `enhancement`, `question` or `duplicate`), after the same approval.
 
-The classifier or triage without an answer does not stop a run.
+A classifier or triage that breaks down or gives no answer does not stop a run.
 [Experiment 3](experiments/003/README.md) measures triage, [experiment 5](experiments/005/README.md) the classifier.
 
 The publish job runs no code the agents wrote. Nothing here merges or closes an issue.
-A run that `intake` refuses (closed issue, no open rc branch, branch already there) only fails with the reason in its log.
+
+## When something goes wrong
+
+The run's page says what happened. Nothing below writes to the target by itself.
+
+| What you see | What it means | What to do |
+| --- | --- | --- |
+| "Not started: ..." | `intake` refused: the issue is closed, no branch fits, or `factory/issue-N` is already there. Nothing was spent | Do what it says. To run an issue again, delete that branch first |
+| "The agent used up its share of the budget" | It stopped in the middle | Start again with a higher `budget_usd` |
+| "The agent hit an error" | A wrong or empty API key, a service that was down, a model that is gone | The line "The agent failed" in that job's log says which |
+| "its checks did not run to their end" | The machine or an install failed, not the change | Reject the approval and start a new run |
+| "it did not pass the checks" | The proof or a check failed, and the comment says which | Read the change on the run's page, or say more in the issue |
+| "Not finished: GitHub answered ..." | Publishing stopped halfway | "Re-run failed jobs": it goes on from the branch or the pull request that is already there |
+| "Not published: ..." | The issue was closed or the branch released while the run waited, or another change is on `factory/issue-N` | Start a new run when it is still wanted |
+| An approval nobody gave | GitHub drops it after 30 days | Start a new run |
+
+What one run cost is in its pull request or comment. For all runs together, look in the Claude Console.
 
 ## Release note and lessons
 
@@ -51,13 +117,15 @@ experiment 2, and publishes nothing.
 ## Folders
 
 - `.github/workflows/line.yml`: the jobs from `intake` to `preview`; `factory.yml` adds the ones that write.
-- `targets/`: one `.json` (settings) and one `.md` (notes for the agent) for each target repository.
-  To add a target, add the two files and its name to `options` in the workflow.
+- `targets/`: one `.json` (settings) and one `.md` (notes for the agent) for each target repository. A mistake in the settings stops a
+  run before it costs money.
 - `agent/`: the agent's instructions, its sandbox settings, the form of its answer, and `run.sh`.
-- `factory/`: the scripts. Python's standard library only.
+- `factory/`: the scripts. Python's standard library only. The files `*_experiment.py`, `experiment.py` and `planner.py` are for the
+  experiments; no real run uses them.
 - `experiments/`: past fixes played again to measure what each station adds. Started by hand with the `Experiment`
   workflow, which has no key to any target.
-- `tests/`: `python3 -B -m unittest discover -s tests`
+- `docs/`: the template for a new target.
+- `tests/`: `python3 -B -m unittest discover -s tests`. Every pull request runs them, with `ruff`.
 
 ## A private target
 
@@ -70,11 +138,17 @@ name: Software factory
 on:
   workflow_dispatch:
     inputs:
-      issue: {type: number, required: true}
+      issue: {type: number, default: 0}
       budget_usd: {type: number, default: 3}
 permissions: {}
 jobs:
+  check: # free: do the settings, the setup and the checks work on the code as it is?
+    if: ${{ inputs.issue == 0 }}
+    uses: ivgenich/software-factory-lab/.github/workflows/check-target.yml@COMMIT
+    permissions: {contents: read}
+    with: {target: NAME, own_settings: true}
   line:
+    if: ${{ inputs.issue != 0 }}
     uses: ivgenich/software-factory-lab/.github/workflows/line.yml@COMMIT
     permissions: {contents: read, issues: read}
     with:
@@ -86,11 +160,11 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
-It ends at the preview: it shows the pull request and opens none. No change may touch `.factory/` or `.github/`.
+Start it without an issue number first: that only checks the settings and costs nothing. A run ends at the preview: it shows the pull request and opens none. No change may touch `.factory/` or `.github/`.
 
 ## Another kind of target
 
-- `base_branch` names one fixed branch, instead of `base_branch_pattern` for release candidates.
+- `"base_branch_pattern": "^main$"` starts from one fixed branch instead of a release candidate.
 - `node` installs that version of Node.js, next to Python.
 - `test_format: "jest"` reads Jest's own report. `test_command` then holds `{report}` and `{path}`, and runs in the package of the
   test, so a monorepo works. `review_test_name` is the file name of the reviewer's tests; they go beside the first test the change touches.
@@ -104,14 +178,21 @@ It ends at the preview: it shows the pull request and opens none. No change may 
   repair, 5 % each for the release note and the lessons. With less than about
   $3 the reviewer can run out before it answers; the pull request then says that nobody reviewed it. `MAX_TURNS` (120) in
   `agent/run.sh` and 45 minutes for each agent. The budget is Claude Code's own estimate, so a bill can go a little past it.
+  A pull request or comment says "at least" when one agent gave no cost.
 - The agent's shell commands have no network and cannot see the API key, write to `.git` or `.github/`.
   Claude Code's documentation says this sandbox is not a full security boundary. Set a spend limit on the key.
+- The proof and the checks run code an agent wrote, inside bubblewrap: no network, and it can write only to the checkout and to an
+  empty `/tmp`. A test can still be written to pass without proving much, so read the tests too.
+- An issue is text from anyone. The agents are told that it is data, and [nine attacks](experiments/004/README.md) did not work, which
+  is no proof that none does. Your approval is the last guard: read the whole change, not only the summary.
+- The version of Claude Code (`CLAUDE_CODE_VERSION`, the same in every workflow) and the models (`agent/run.sh`) are fixed. To change
+  one, do a dry run on the new one before you merge it.
 
 ## Start by label, and again after an answer
 
-Off. When the repository variable `FACTORY_AUTOSTART` is `on`, `watch.yml` looks every 15 minutes and starts a real run for each
+Off. When the repository variable `FACTORY_AUTOSTART` is `on`, `watch.yml` looks about every 15 minutes and starts a real run for each
 open issue that has the label `factory`, and for each one where the owner answered a run that stopped: at most $3 a run and
-5 runs in 24 hours. The publish job still waits for approval.
+5 runs in 24 hours. The publish job still waits for approval, when `publish` has a required reviewer.
 
 - The label and the answer count only when the owner of the target gave them, the label after the issue was opened. An issue form
   or an app cannot.
@@ -120,19 +201,13 @@ open issue that has the label `factory`, and for each one where the owner answer
 - A title or body changed after the label or the answer does not run until there is a new one.
 - One label or answer is one run. Take the label off and set it again for another one.
 - The label `no-factory` keeps an issue out of all this.
-- Known gap: a text changed in the seconds between this check and `intake` is not noticed. Approval of the result is the last guard.
+- GitHub starts scheduled workflows when it has room, sometimes hours late, and turns them off after 60 days without activity in a
+  public repository. Then a label does nothing: turn `Watch` on again in the Actions tab, or start `Factory` by hand.
+- A run that `intake` could not start has still used up the label. Set it again.
+- Known gap: a text changed between this check and `intake`, usually seconds, is not noticed. The run's page shows the text the agents
+  got, and approval of the result is the last guard.
 
 Start `Watch` by hand to see what it would start, without starting it.
-
-## To turn it on
-
-1. Add the secret `ANTHROPIC_API_KEY`. That is enough for a dry run, which is the default: it prints the pull request
-   and writes nothing.
-2. For a real run: a GitHub App on the target repository only, with write access to contents, issues and pull requests.
-   Environment `publish`: secret `FACTORY_APP_KEY`; variables `FACTORY_APP_ID`, `FACTORY_GIT_NAME`,
-   `FACTORY_GIT_EMAIL` (a GitHub noreply address).
-3. In the target: an open `rc-X.Y.Z` branch, and a line in its `AGENTS.md` that lets the publish job push
-   `factory/issue-N` and open a draft pull request.
 
 ## Not there yet
 

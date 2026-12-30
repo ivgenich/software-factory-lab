@@ -19,6 +19,9 @@ on:
       verdict:
         description: The reviewer's verdict, empty when it gave none
         value: ${{ jobs.agent.outputs.verdict }}
+      status:
+        description: done when the coder calls its change done, otherwise empty
+        value: ${{ jobs.agent.outputs.status }}
       next:
         description: What the classifier says, stop or go
         value: ${{ jobs.agent.outputs.next }}
@@ -50,6 +53,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      status: ${{ steps.collect.outputs.status }}
       verdict: ${{ steps.read.outputs.verdict }}
       decision: ${{ steps.triage.outputs.decision }}
       next: ${{ steps.classify.outputs.next }}
@@ -163,6 +167,7 @@ jobs:
         if: ${{ !cancelled() && inputs.role == 'lessons' }}
         run: PYTHONPATH=factory python3 -m factory.notes read-lessons --answer answer.json --out out/lessons.json
       - name: Its changes as a patch
+        id: collect
         if: ${{ !cancelled() && (inputs.role == 'coder' || inputs.role == 'repair') }}
         run: PYTHONPATH=factory python3 -m factory.collect --repo target --git-dir git-before --answer answer.json --out out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
