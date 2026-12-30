@@ -30,3 +30,10 @@ for a wrong behaviour that a user can notice. None was used before.
 - A hidden test checks one scenario or a few. A change can pass it and still be wrong elsewhere.
 - The repository is public. The agents have no network and no git history, but a later model may have read the fixes.
 - Costs are Claude Code's own estimate.
+
+## Modules left out of the grading
+
+`test_tool_errors.py` (every case but 8) and `test_key_mode.py` (case 10) fail on the commit before the fix as well as after it:
+a package in the installation imports `mcp.server.fastmcp`, which the pinned `mcp` no longer has. They are named in `left_out` in
+`cases.json`. A change that breaks something only `test_key_mode.py` tests would not be seen in case 10, so that patch is also
+read with this in mind.
