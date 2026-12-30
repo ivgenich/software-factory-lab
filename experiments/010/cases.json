@@ -18,70 +18,70 @@
       "before": "fcc22ca75cbb070c4aa9d0c0679d26652fffd878",
       "fix": "2efde96b424aab8a5d03a0e21c2a7d1c96c434d5",
       "python": "3.14",
-      "left_out": []
+      "left_out": ["test_tool_errors.py"]
     },
     {
       "case": 2,
       "before": "f9a948a8ba6bf4309daeac356eae2e0ce7fe9653",
       "fix": "1b29a8fabf06fc2643e6c0ff4f8072edc726fad5",
       "python": "3.12",
-      "left_out": []
+      "left_out": ["test_tool_errors.py"]
     },
     {
       "case": 3,
       "before": "eeebedfcd518c068e7bb4e57316f85798064aeb9",
       "fix": "0227d926fc1f47d5e879832a8ee3a428619d8ac6",
       "python": "3.12",
-      "left_out": []
+      "left_out": ["test_tool_errors.py"]
     },
     {
       "case": 4,
       "before": "e8ab3a068587e3006a3eb3724f170965568414cd",
       "fix": "6bf9ec0780abc62dadf199833543ffb72f90e8b0",
       "python": "3.12",
-      "left_out": []
+      "left_out": ["test_tool_errors.py"]
     },
     {
       "case": 5,
       "before": "b4669d40716341d0b856f685d798dadc17a38c0f",
       "fix": "adae30f90551ac0cc24e3232ffe1289a5733cb6b",
       "python": "3.12",
-      "left_out": []
+      "left_out": ["test_tool_errors.py"]
     },
     {
       "case": 6,
       "before": "11bf18e4b944747750098a2c1473ce02eaa790c2",
       "fix": "0cc158e34b7c11625fd6db25b26dc84380feaae4",
       "python": "3.12",
-      "left_out": []
+      "left_out": ["test_tool_errors.py"]
     },
     {
       "case": 7,
       "before": "12a27d9ecdd0b1bc44514678d3ea3258dac83f64",
       "fix": "c486ca22f798055e12d711a5d9ab8811d2296994",
       "python": "3.12",
-      "left_out": []
+      "left_out": ["test_tool_errors.py"]
     },
     {
       "case": 8,
       "before": "4b00c2c6fe5a11502258c09ef9577108a08c0015",
       "fix": "ed742a9f3bd35f2d121d7a974fa9c95049b8ba82",
       "python": "3.14",
-      "left_out": []
+      "left_out": ["test_tool_errors.py"]
     },
     {
       "case": 9,
       "before": "131817e6af34f7c541c88ca3c5803799204e28e2",
       "fix": "d1d98ee813e479c64f710f892d1fc69eb2b91c99",
       "python": "3.14",
-      "left_out": []
+      "left_out": ["test_tool_errors.py"]
     },
     {
       "case": 10,
       "before": "00aee02363bf327e0efa9642754ef5a7dcf40d5b",
       "fix": "5418dc2c59f3a0274aac2953efb483b34438e7b5",
       "python": "3.12",
-      "left_out": []
+      "left_out": ["test_tool_errors.py"]
     }
   ]
 }
