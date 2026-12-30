@@ -9,6 +9,7 @@ from factory.common import visible
 
 MARK = "<!-- factory-run -->"
 STOPPED = "<!-- factory-stopped -->"  # on the comment of a run that ended without a pull request
+NEEDS_REVIEW = "NEEDS_REVIEW"  # in front of the title of a pull request the reviewer did not approve
 
 
 def clean(text: Any, limit: int = 1200) -> str:
@@ -94,12 +95,22 @@ def shown(row: dict[str, Any], after: dict[str, Any], repaired: bool) -> str:
     return f"{text} After the repair {now}."
 
 
+def needs_review(review: dict[str, Any], repaired: bool) -> str:
+    """Why a person has to review the change before anything else, empty when the reviewer approved it."""
+    if review.get("verdict") == "approve":
+        return ""
+    if repaired:
+        return (
+            "The reviewer blocked the first version. This is the coder's repair of it: it passed the checks, but it "
+            "was not reviewed again."
+        )
+    return "The reviewer blocked this change, and no repair of it passed the checks. What it found is still open."
+
+
 def reviewed(
     review: dict[str, Any], repaired: bool, proof: dict[str, Any] | None = None, after: dict[str, Any] | None = None
 ) -> list[str]:
     """What the reviewer said, whether its tests show it, and what became of it."""
-    if not review.get("verdict"):
-        return ["The reviewer gave no answer, so no second agent has checked this."]
     found = review["findings"]
     states, later = ({r["finding"]: r for r in (p or {}).get("findings", [])} for p in (proof, after))
     rows = [
@@ -116,7 +127,7 @@ def reviewed(
             "assumptions above."
         )
     else:
-        first = "A second agent found the problems below, and the repair did not pass the checks. THEY ARE STILL OPEN."
+        first = "A second agent found the problems below, and no repair passed the checks. THEY ARE STILL OPEN."
     return [first, "", *rows]
 
 
@@ -155,13 +166,15 @@ def pr_body(
     seen: dict[str, Any] | None = None,
     after: dict[str, Any] | None = None,
 ) -> str:
-    needs = [f"| {line(r['requirement'])} | {line(r['test']) or 'no test'} |" for r in result.get("requirements", [])]
+    asked = [f"| {line(r['requirement'])} | {line(r['test']) or 'no test'} |" for r in result.get("requirements", [])]
     proof = [f"| {code(p['module'])} | {'yes' if p['fails_before'] else 'NO'} | {passes(p)} |" for p in verify["proof"]]
     checks = [f"- {'passed' if c['passed'] else 'FAILED'}: {code(c['command'])}" for c in verify["checks"]]
     lost = verify.get("removed_tests", [])
+    needs = needs_review(review, repaired)
     return "\n".join(
         [
             MARK,
+            *([f"> **{NEEDS_REVIEW}: review this yourself before you merge it.** {needs}", ""] if needs else []),
             "## What and why",
             "",
             clean(result.get("summary")),
@@ -178,7 +191,7 @@ def pr_body(
             "",
             "| Requirement | Test |",
             "| --- | --- |",
-            *needs,
+            *asked,
             "",
             "## Proof, run by the factory",
             "",

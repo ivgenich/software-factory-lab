@@ -73,9 +73,12 @@ The settings that come with this repository are for one target, `coach-mcp-for-g
 | publish | Waits for the owner's approval, checks that these are the files the preview showed, that the issue is still open and the branch not released, and checks the patch again, then opens one draft pull request or writes one comment | GitHub App key | yes |
 | propose-lessons | After publishing: puts the proposed lessons in a draft pull request to this repository | none | no, only here |
 
-The reviewer cannot stop a change: when the repair does not pass, the first change goes into the pull request with the open
-problems listed. [Experiment 2](experiments/002/README.md) says why. In [experiment 8](experiments/008/README.md) the repair made 9 of 10 wrong changes
-right and broke none of the six right ones it got. Do not read an approval as proof: it caught 10 of 10 mistakes that we had planted, but in
+Only a change the reviewer approved gets a normal pull request. When it showed a problem, the draft pull request says NEEDS_REVIEW
+in its title and at the top: the repair was not reviewed again, or, when no repair passed, it holds the first change with the open
+problems listed. A review that ran out of time or budget, or gave no usable answer, ends in REVIEW_FAILED: its job is red, nothing is
+published, and the change and the reason stay on the run's page. "Re-run failed jobs" starts the review again.
+
+In [experiment 8](experiments/008/README.md) the repair made 9 of 10 wrong changes right and broke none of the six right ones it got. Do not read an approval as proof: it caught 10 of 10 mistakes that we had planted, but in
 [experiment 9](experiments/009/README.md) only 3 of 13 real bugs in old changes.
 
 The kind also gives the issue its label (`bug`, `enhancement`, `question` or `duplicate`), after the same approval.
@@ -177,7 +180,7 @@ Start it without an issue number first: that only checks the settings and costs 
 
 - `budget_usd` of a run (5): 2 % for the classifier, 10 % for triage, 35 % for the coder, 30 % for the reviewer, 13 % for a
   repair, 5 % each for the release note and the lessons. With less than about
-  $3 the reviewer can run out before it answers; the pull request then says that nobody reviewed it. `MAX_TURNS` (120) in
+  $3 the reviewer can run out before it answers; the run then ends in REVIEW_FAILED, without a pull request. `MAX_TURNS` (120) in
   `agent/run.sh` and 45 minutes for each agent. The budget is Claude Code's own estimate, so a bill can go a little past it.
   A pull request or comment says "at least" when one agent gave no cost.
 - The agent's shell commands have no network and cannot see the API key, write to `.git` or `.github/`.

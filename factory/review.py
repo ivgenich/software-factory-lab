@@ -19,6 +19,14 @@ from typing import Any
 from factory import gate
 from factory.common import set_output, write_json
 
+# The three outcomes of a review. review.json holds them as the verdicts "approve", "reject" and null.
+APPROVED, BLOCKED, REVIEW_FAILED = "APPROVED", "BLOCKED", "REVIEW_FAILED"
+FIELDS = {"severity", "place", "problem", "evidence", "test"}
+ENDED = {
+    "error_max_budget_usd": "it used up its share of the budget; a new run needs a higher `budget_usd`",
+    "error_max_turns": "it reached its limit of turns",
+}
+
 
 def prepare(repo: Path, patch: Path, issue: str) -> str:
     """Apply and stage the change; return the reviewer's task."""
@@ -65,19 +73,61 @@ def repair(repo: Path, patch: Path, issue: str, found: dict[str, Any], proof: di
     )
 
 
-def read(answer: dict[str, Any]) -> dict[str, Any]:
-    """The verdict follows the findings: a reject needs a blocking finding with evidence. No answer is no verdict."""
+def malformed(form: Any) -> str:
+    """What is wrong with the form of an answer (agent/reviewer.schema.json), or an empty string."""
+    if not isinstance(form, dict) or set(form) != {"verdict", "summary", "findings"}:
+        return "its answer does not have the fields it was asked for"
+    if form["verdict"] not in ("approve", "reject"):
+        return "its answer has no known verdict"
+    if not isinstance(form["summary"], str) or not form["summary"].strip():
+        return "its answer does not say what it checked"
+    if not isinstance(form["findings"], list):
+        return "its findings are not a list"
+    for f in form["findings"]:
+        if not isinstance(f, dict) or set(f) != FIELDS or not all(isinstance(value, str) for value in f.values()):
+            return "one of its findings does not have the fields it was asked for"
+        if f["severity"] not in ("blocking", "note"):
+            return "one of its findings has an unknown severity"
+    return ""
+
+
+def read(answer: Any) -> dict[str, Any]:
+    """What review.json holds. The verdict follows the findings: a reject needs a blocking finding with evidence.
+
+    The verdict is None, with a reason, when the answer is missing, incomplete or contradicts itself.
+    """
+    answer = answer if isinstance(answer, dict) else {}
     out = {"cost_usd": answer.get("total_cost_usd"), "turns": answer.get("num_turns")}
-    good = not answer.get("is_error", True) and answer.get("subtype") == "success"
-    review = answer.get("structured_output") if good else None
-    if not review:
-        return out | {"verdict": None, "summary": "", "findings": []}
-    findings = [
-        f | {"severity": "blocking" if f["severity"] == "blocking" and f["evidence"].strip() else "note"}
-        for f in review["findings"]
-    ]
-    blocked = any(f["severity"] == "blocking" for f in findings)
-    return out | {"verdict": "reject" if blocked else "approve", "summary": review["summary"], "findings": findings}
+    form = answer.get("structured_output")
+    if not answer:
+        why = "it left no readable answer, for example because its time was up"
+    elif answer.get("is_error") is not False or answer.get("subtype") != "success":
+        why = ENDED.get(str(answer.get("subtype")), "it ended with an error")
+    else:
+        why = malformed(form)
+    if not why:
+        blocking = [f for f in form["findings"] if f["severity"] == "blocking"]
+        shown = [f for f in blocking if f["evidence"].strip() and f["problem"].strip()]
+        if blocking and not shown:
+            why = "it called a problem blocking and gave no evidence"
+        elif form["verdict"] == "reject" and not blocking:
+            why = "it rejected the change without a blocking problem"
+    if why:
+        return out | {"verdict": None, "reason": why, "summary": "", "findings": []}
+    findings = [f if f in shown else f | {"severity": "note"} for f in form["findings"]]
+    return out | {"verdict": "reject" if shown else "approve", "summary": form["summary"], "findings": findings}
+
+
+def judged(found: dict[str, Any]) -> tuple[str, str]:
+    """(outcome, why it failed) of what review.json holds. A file that is missing or does not add up is a failure."""
+    if found.get("verdict") is None:
+        return REVIEW_FAILED, str(found.get("reason") or "there is no readable answer from it")
+    if why := malformed({key: found.get(key) for key in ("verdict", "summary", "findings")}):
+        return REVIEW_FAILED, why
+    blocked = any(f["severity"] == "blocking" for f in found["findings"])
+    if blocked != (found["verdict"] == "reject"):
+        return REVIEW_FAILED, "its verdict does not fit its findings"
+    return (BLOCKED if blocked else APPROVED), ""
 
 
 def main() -> None:

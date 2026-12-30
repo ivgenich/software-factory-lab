@@ -175,3 +175,10 @@ jobs:
         with:
           name: ${{ inputs.role }}
           path: out
+          overwrite: true # "Re-run failed jobs" uploads it again
+      # Red, so that "Re-run failed jobs" starts the review again. The preview says what happened.
+      - name: REVIEW_FAILED
+        if: ${{ !cancelled() && inputs.role == 'reviewer' && steps.read.outputs.verdict == '' }}
+        run: |
+          why=$(jq -r '.reason' out/review.json || echo "there is no readable answer from it")
+          echo "::error::REVIEW_FAILED: $why" && exit 1
