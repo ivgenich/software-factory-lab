@@ -1,8 +1,10 @@
-"""Test modules of a target that uses Jest: run one, and read the report Jest writes to a file.
+"""Test modules of a target whose runner writes a report to a file: run one, and read what Jest reports.
 
 A target chooses this with "test_format": "jest". Its "test_command" may hold {path}, the module as seen from its own
 package, and must hold {report}, the file for the report. It runs in the package of the module: the nearest folder above
 it with a package.json, so one command serves a whole monorepo.
+
+pytest runs the same way, but in "test_cwd": junit.py reads its report.
 """
 
 from __future__ import annotations
@@ -13,7 +15,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-NOT_LOADED = "it could not be loaded"
+from factory import junit
+from factory.junit import NOT_ENDED, NOT_LOADED
+
+
+def used(target: dict[str, Any]) -> bool:
+    """Whether the target's runner writes a report. Of unittest the factory reads what it prints."""
+    return target.get("test_format", "unittest") != "unittest"
 
 
 def package(module: str, repo: Path) -> Path:
@@ -27,7 +35,7 @@ def outcome(report: dict[str, Any]) -> dict[str, Any]:
     """{ran, failed, passed, tests} of one module, or {error} when it did not run as a test module."""
     suites = report.get("testResults") or []
     if len(suites) != 1:
-        return {"error": "it did not run to its end"}
+        return {"error": NOT_ENDED}
     tests = suites[0]["assertionResults"]
     failed = {test["fullName"] for test in tests if test["status"] == "failed"}
     if suites[0]["status"] == "failed" and not failed:
@@ -56,12 +64,13 @@ def states(tests: list[dict[str, Any]]) -> dict[str, str]:
 
 def as_run(found: dict[str, Any]) -> dict[str, Any]:
     """An outcome in the form of evidence.py."""
-    error = found.get("error")
-    state = (
-        ("not_loaded" if error == NOT_LOADED else "not_finished") if error else "ran" if found["ran"] else "no_tests"
-    )
-    failed = set(found["failed"]) if state == "ran" else None
-    return {"state": state, "failed": failed, "tests": found.get("tests", {}), "groups": [], "unnamed": 0, "hidden": 0}
+    run: dict[str, Any] = {"state": "ran", "failed": None, "unnamed": 0, "hidden": 0}
+    run |= {"tests": found.get("tests", {}), "groups": found.get("groups", [])}
+    if error := found.get("error"):
+        return run | {"state": "not_loaded" if error == NOT_LOADED else "not_finished"}
+    if broken := found.get("broken"):
+        return run | {"state": "not_loaded", "failed": {*found["failed"], *broken}, "broken": broken}
+    return run | ({"failed": set(found["failed"])} if found["ran"] else {"state": "no_tests"})
 
 
 def run(
@@ -75,18 +84,19 @@ def run(
 
     READ returns a file the command wrote at the top of the checkout, by its name: the jail of verify.py runs in a copy.
     """
-    folder = package(module, repo)
-    path = (repo / module).relative_to(folder).as_posix()
+    pytest = target["test_format"] == "pytest"
+    folder = repo / target["test_cwd"] if pytest else package(module, repo)
+    path = (repo / module).relative_to(folder, walk_up=True).as_posix()
     name = f".factory-report-{uuid.uuid4().hex}.json"
     report = repo.resolve() / name
     command = [part.replace("{path}", path).replace("{report}", str(report)) for part in target["test_command"]]
     passed, output = start(command, folder)
     try:
-        found = outcome(json.loads(read(name)))
-    except (OSError, ValueError, KeyError, TypeError):
-        found = {"error": "it did not run to its end"}
+        found = junit.outcome(read(name)) if pytest else outcome(json.loads(read(name)))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        found = {"error": NOT_ENDED}
     finally:
         report.unlink(missing_ok=True)
-    if not passed and not found.get("failed") and found.get("ran"):
+    if not passed and not found.get("failed") and not found.get("broken") and found.get("ran"):
         found = {"error": "its tests passed, but the command failed"}
     return found, output

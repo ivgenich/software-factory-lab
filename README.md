@@ -20,8 +20,8 @@ What your repository has to be today:
 
 - **Public**, when it runs here: the first job reads it without a key of yours, and the logs of a run, with the whole change in
   them, are as public as this repository. [A private one](#a-private-target) runs the same jobs in its own Actions.
-- **Python 3.12 or later, with tests that print what `unittest` prints**, or [Node.js with Jest](#another-kind-of-target). The proof
-  reads that output. pytest and Vitest are not supported yet, and a `test_command` that runs one is refused.
+- **Python 3.12 or later, with tests that print what `unittest` prints**, or [pytest, or Node.js with Jest](#another-kind-of-target). The
+  proof reads that output. Vitest is not supported yet, and a `test_command` that runs it is refused.
 - With a file of rules for agents (`AGENTS.md` or another name). It can be short.
 
 The settings that come with this repository are for one target, `coach-mcp-for-garmin`. To use yours:
@@ -188,6 +188,10 @@ Start it without an issue number first: that only checks the settings and costs 
 - `node` installs that version of Node.js, next to Python.
 - `test_format: "jest"` reads Jest's own report. `test_command` then holds `{report}` and `{path}`, and runs in the package of the
   test, so a monorepo works. `review_test_name` is the file name of the reviewer's tests; they go beside the first test the change touches.
+- `test_format: "pytest"` reads the JUnit report of pytest. `test_command` is then
+  `["python", "-B", "-m", "pytest", "--junitxml={report}", "{path}"]`, run in `test_cwd`, and `review_test_name` something like
+  `test_review_finding_{number}.py`; `setup` has to install pytest and the plugins your tests use. Tested with pytest 9.2.0. When only
+  a fixture fails, the test itself has not failed: on the old code that is WEAKER EVIDENCE.
 - `test_build` runs before the tests each time the code changes, for packages that others read compiled.
 - `code_suffixes` says which files are code (`.py` if missing): the proof puts these back to see the new tests fail.
 - `suite_minutes` (10 if missing, at most 15, 0 turns it off): after a change passed, every module that `test_paths` fits runs without

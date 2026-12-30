@@ -20,8 +20,9 @@ def not_run(reason: str) -> dict[str, Any]:
 def failures(module: str, run: dict[str, Any]) -> set[str]:
     """What failed in one module, by name. A module that did not load or end counts as one failure of its own."""
     found = {evidence.short(module, test).partition(": ")[2] for test, s in run["tests"].items() if s == "failed"}
+    broken = {evidence.short(module, test).partition(": ")[2] + " (its set-up)" for test in run.get("broken", [])}
     found |= {
-        "not_loaded": {"could not be loaded or set up"},
+        "not_loaded": broken or {"could not be loaded or set up"},
         "not_finished": {"did not run to its end"},
     }.get(run["state"], set())
     return {f"{module}: {name}" for name in found}

@@ -46,7 +46,7 @@ def run(module: Path, repo: Path, target: dict[str, Any], copy: Path | None = No
     if copy is None and verify.is_jailed():
         with verify.copied(repo) as own:
             return run(module, repo, target, own)
-    if target.get("test_format") == "jest":
+    if jest.used(target):
         found, output = jest.run(
             module.relative_to(repo).as_posix(),
             repo,
@@ -55,7 +55,7 @@ def run(module: Path, repo: Path, target: dict[str, Any], copy: Path | None = No
             lambda name: verify.read_report(name, repo, copy),
         )
         show(output[-verify.TAIL :], f"--- {module.name}")
-        return found
+        return {"error": jest.NOT_LOADED} if found.get("broken") else found
     command = [part.replace("{name}", module.name) for part in target["test_command"]]
     _, output = verify.run(command, repo / target["test_cwd"], TIMEOUT, copy)
     show(output[-verify.TAIL :], f"--- {module.name}")
