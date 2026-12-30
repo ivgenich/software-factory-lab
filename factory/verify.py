@@ -6,18 +6,23 @@ The proof: a changed test module fails on the old code, and every one passes on 
 before the patch, with the old code and the old tests, does not count against it. A module whose tests were all skipped
 proves nothing.
 
-With FACTORY_JAIL=1, as in verify.yml and prove.yml, everything the target runs is shut in: it can write to the checkout
-and to an empty /tmp with a home folder in it, not to .git, to this script or to its answer, and it has no network.
+With FACTORY_JAIL=1, as in verify.yml and prove.yml, everything the target runs is shut in: it can write to a copy of
+the checkout and to an empty /tmp with a home folder in it, not to .git, to this script or to its answer, and it has no
+network. The copy is thrown away. What a test leaves behind, such as a link to a file outside, never reaches the
+checkout this script works in, so it cannot lead this script to write outside the jail.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +30,7 @@ from factory import gate, jest, mutate
 from factory.common import git, load_target, set_output, stop, write_json
 
 TIMEOUT = 600
+MAX_REPORT = 50_000_000  # bytes
 TAIL = 1500  # how much of a command's output goes to the log
 FAILED = re.compile(r"^(?:FAIL|ERROR): (.+)$", re.MULTILINE)
 
@@ -34,21 +40,59 @@ TEST_NAME = re.compile(r"^\s*(?:async\s+)?def (test\w*)", re.MULTILINE)
 JEST_NAME = re.compile(r"""^\s*(?:it|test)(?:\.\w+)?\(\s*(?P<quote>['"`])(?P<name>.*?)(?P=quote)""", re.MULTILINE)
 
 
-def jailed(command: list[str], cwd: Path) -> list[str]:
-    """COMMAND inside bubblewrap. What it starts ends with it."""
-    here = cwd.resolve()
-    root = next((p for p in (here, *here.parents) if (p / ".git").exists()), here)
+def is_jailed() -> bool:
+    return os.environ.get("FACTORY_JAIL") == "1"
+
+
+def checkout_of(cwd: Path) -> Path:
+    here = Path(os.path.abspath(cwd))
+    return next((p for p in (here, *here.parents) if (p / ".git").exists()), here)
+
+
+@contextlib.contextmanager
+def copied(repo: Path) -> Iterator[Path | None]:
+    """A copy of REPO for commands that belong together, thrown away after them. None without the jail."""
+    if not is_jailed():
+        yield None
+        return
+    scratch = Path(tempfile.mkdtemp(prefix="factory-copy-")).resolve()
+    try:
+        # A copy that fails stops the job: nothing may run in the checkout itself instead.
+        subprocess.run(["cp", "-a", "--reflink=auto", str(repo.resolve()), str(scratch / "checkout")], check=True)
+        yield scratch / "checkout"
+    finally:
+        subprocess.run(["rm", "-rf", "--", str(scratch)], check=False)
+
+
+def read_report(name: str, repo: Path, copy: Path | None) -> str:
+    """A file a command of the target wrote at the top of its checkout. It may be a link to anywhere, or have no end."""
+    file = (copy or repo) / name
+    if file.is_symlink() or not file.is_file() or file.stat().st_size > MAX_REPORT:
+        raise OSError(f"{name} is not a report")
+    return file.read_text("utf-8")
+
+
+def jailed(command: list[str], cwd: Path, copy: Path) -> list[str]:
+    """COMMAND inside bubblewrap, which shows it COPY in the place of the checkout. What it starts ends with it.
+
+    CWD is only looked up inside, where a link that leads out of the checkout leads to something read-only.
+    """
+    checkout = checkout_of(cwd)
+    root = checkout.resolve()
+    here = root / Path(os.path.abspath(cwd)).relative_to(checkout)
     shut = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--ro-bind", "/", "/", "--dev", "/dev"]
-    shut += ["--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run", "--bind", str(root), str(root)]
+    shut += ["--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run", "--bind", str(copy), str(root)]
     if (root / ".git").exists():
-        shut += ["--ro-bind", str(root / ".git"), str(root / ".git")]
+        shut += ["--ro-bind", str(copy / ".git"), str(root / ".git")]
     shut += ["--dir", "/tmp/home", "--setenv", "HOME", "/tmp/home"]  # tests may write to a home folder
     return [*shut, "--chdir", str(here), "--", *command]
 
 
 def check_jail(repo: Path) -> None:
-    """A jail that does not start would look like failing tests."""
-    if os.environ.get("FACTORY_JAIL") == "1":
+    """A jail that does not start would look like failing tests, and one that nobody set up would not be missed."""
+    if os.environ.get("FACTORY_JAIL") not in ("0", "1"):
+        stop("The checks did not run: set FACTORY_JAIL to 1, or to 0 to run the code of the change without a jail.")
+    if is_jailed():
         works, said = run(["true"], repo)
         if not works:
             stop(f"The checks did not run: bubblewrap does not start here. {said[-300:]}")
@@ -92,12 +136,16 @@ def all_skipped(output: str) -> bool:
     return bool(count) and int(count[-1]) <= int(skipped[0] if skipped else 0)
 
 
-def run(command: list[str], cwd: Path, timeout: float = TIMEOUT) -> tuple[bool, str]:
+def run(command: list[str], cwd: Path, timeout: float = TIMEOUT, copy: Path | None = None) -> tuple[bool, str]:
+    """Whether COMMAND passed, and what it printed. In the jail it runs in COPY, or in a copy of its own."""
     program = command[0]
-    if os.environ.get("FACTORY_JAIL") == "1":
+    if is_jailed():
+        if copy is None:
+            with copied(checkout_of(cwd)) as own:
+                return run(command, cwd, timeout, own)
         if shutil.which(program) is None:
             return False, f"{program} is not installed"
-        command = jailed(command, cwd)
+        command = jailed(command, cwd, copy)
     try:
         done = subprocess.run(
             command, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=timeout, check=False
@@ -109,10 +157,10 @@ def run(command: list[str], cwd: Path, timeout: float = TIMEOUT) -> tuple[bool, 
     return done.returncode == 0, done.stdout + done.stderr
 
 
-def build(repo: Path, target: dict[str, Any]) -> bool:
+def build(repo: Path, target: dict[str, Any], copy: Path | None = None) -> bool:
     """What must be compiled again before tests see the code as it is now. Most targets need nothing."""
     for command in target.get("test_build", []):
-        passed, output = run(command, repo)
+        passed, output = run(command, repo, copy=copy)
         if not passed:
             print(f"--- {' '.join(command)}: fail\n{output[-TAIL:]}")
             return False
@@ -138,18 +186,37 @@ def run_tests(
 
     IDLE collects the modules that passed because every test was skipped.
     """
+    with copied(repo) as copy:
+        return run_in(copy, modules, repo, target, timeout, quiet, idle)
+
+
+def run_in(
+    copy: Path | None,
+    modules: list[str],
+    repo: Path,
+    target: dict[str, Any],
+    timeout: float,
+    quiet: bool,
+    idle: set[str] | None,
+) -> dict[str, set[str] | None]:
     results: dict[str, set[str] | None] = {}
-    if not build(repo, target):
+    if not build(repo, target, copy):
         return dict.fromkeys(modules)
     for module in modules:
         if target.get("test_format") == "jest":
-            found, output = jest.run(module, repo, target, lambda command, cwd: run(command, cwd, timeout))
+            found, output = jest.run(
+                module,
+                repo,
+                target,
+                lambda command, cwd: run(command, cwd, timeout, copy),
+                lambda name: read_report(name, repo, copy),
+            )
             results[module] = None if "error" in found or not found["ran"] else set(found["failed"])
             if not quiet:
                 print(f"--- {module}: {found}\n{output[-TAIL:]}")
             continue
         command = [part.replace("{name}", Path(module).name) for part in target["test_command"]]
-        passed, output = run(command, repo / target["test_cwd"], timeout)
+        passed, output = run(command, repo / target["test_cwd"], timeout, copy)
         ended = output.rstrip().rsplit("\n", 1)[-1].startswith("FAILED (")
         results[module] = set() if passed else (set(FAILED.findall(output)) or None) if ended else None
         if idle is not None and passed and all_skipped(output):
@@ -157,6 +224,17 @@ def run_tests(
         if not quiet:
             print(f"--- {module}: {'pass' if passed else 'fail'}\n{output[-TAIL:]}")
     return results
+
+
+def run_checks(repo: Path, target: dict[str, Any]) -> Iterator[tuple[str, bool, str]]:
+    """Every check of the target: the command, whether it passed, and what it printed."""
+    if not target["checks"]:
+        return
+    with copied(repo) as copy:
+        if copy is not None:
+            build(repo, target, copy)  # what the tests built is gone with their copy
+        for command in target["checks"]:
+            yield " ".join(command), *run(command, repo, copy=copy)
 
 
 def old_failures(
@@ -221,10 +299,9 @@ def verify(patch: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
     report["removed_tests"] = removed_tests(
         [f["path"] for f in files if f["path"] in tests and f["status"] == "M"], repo
     )
-    for command in target["checks"]:
-        passed, output = run(command, repo)
-        print(f"--- {' '.join(command)}: {'pass' if passed else 'fail'}\n{output[-TAIL:]}")
-        report["checks"].append({"command": " ".join(command), "passed": passed})
+    for command, passed, output in run_checks(repo, target):
+        print(f"--- {command}: {'pass' if passed else 'fail'}\n{output[-TAIL:]}")
+        report["checks"].append({"command": command, "passed": passed})
     proven = any(p["fails_before"] for p in report["proof"]) and all(p["passes_after"] for p in report["proof"])
     report["ok"] = proven and all(c["passed"] for c in report["checks"])
     if report["ok"]:

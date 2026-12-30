@@ -42,15 +42,22 @@ def outcome(output: str) -> dict[str, Any]:
     return {"ran": ran, "failed": sorted(failed), "passed": ran - len(failed) - int(skipped[0] if skipped else 0)}
 
 
-def run(module: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
+def run(module: Path, repo: Path, target: dict[str, Any], copy: Path | None = None) -> dict[str, Any]:
+    if copy is None and verify.is_jailed():
+        with verify.copied(repo) as own:
+            return run(module, repo, target, own)
     if target.get("test_format") == "jest":
         found, output = jest.run(
-            module.relative_to(repo).as_posix(), repo, target, lambda command, cwd: verify.run(command, cwd, TIMEOUT)
+            module.relative_to(repo).as_posix(),
+            repo,
+            target,
+            lambda command, cwd: verify.run(command, cwd, TIMEOUT, copy),
+            lambda name: verify.read_report(name, repo, copy),
         )
         print(f"--- {module.name}\n{output[-verify.TAIL :]}")
         return found
     command = [part.replace("{name}", module.name) for part in target["test_command"]]
-    _, output = verify.run(command, repo / target["test_cwd"], TIMEOUT)
+    _, output = verify.run(command, repo / target["test_cwd"], TIMEOUT, copy)
     print(f"--- {module.name}\n{output[-verify.TAIL :]}")
     return outcome(output)
 
@@ -97,13 +104,16 @@ def prove(patch: Path, review: dict[str, Any], repo: Path, target: dict[str, Any
                 module.write_text(source, "utf-8")
                 modules[number] = module
         rows.append(row)
-    verify.build(repo, target)
-    old = {number: run(module, repo, target) for number, module in modules.items()}
+    with verify.copied(repo) as copy:
+        verify.build(repo, target, copy)
+        old = {number: run(module, repo, target, copy) for number, module in modules.items()}
     gate.apply_patch(patch, repo)
-    verify.build(repo, target)
-    for number, module in modules.items():
-        rows[number - 1]["state"], rows[number - 1]["reason"] = state(*(run(module, repo, target) for _ in range(2)))
-        rows[number - 1]["before"] = before(old[number])
+    with verify.copied(repo) as copy:
+        verify.build(repo, target, copy)
+        for number, module in modules.items():
+            twice = [run(module, repo, target, copy) for _ in range(2)]
+            rows[number - 1]["state"], rows[number - 1]["reason"] = state(*twice)
+            rows[number - 1]["before"] = before(old[number])
     return rows
 
 

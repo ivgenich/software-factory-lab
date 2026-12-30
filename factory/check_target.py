@@ -34,11 +34,10 @@ def failures(repo: Path, target: dict[str, Any]) -> list[str]:
     # The first that passes will do: one module may need something that is not there.
     elif not any(got == set() for got in (verify.run_tests([m], repo, target)[m] for m in modules[:5])):
         found.append("`test_command`: none of the first test modules passes")
-    for command in target["checks"]:
-        passed, output = verify.run(command, repo)
-        print(f"--- {' '.join(command)}: {'pass' if passed else 'fail'}\n{output[-verify.TAIL :]}")
+    for command, passed, output in verify.run_checks(repo, target):
+        print(f"--- {command}: {'pass' if passed else 'fail'}\n{output[-verify.TAIL :]}")
         if not passed:
-            found.append(f"`checks`: {' '.join(command)} fails on the target's own code")
+            found.append(f"`checks`: {command} fails on the target's own code")
     return found
 
 
