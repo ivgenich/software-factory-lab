@@ -12,7 +12,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from factory.common import set_output, write_json
+from factory.common import set_output, show, write_json
 
 
 def main() -> None:
@@ -27,9 +27,8 @@ def main() -> None:
         answer = json.loads(args.answer.read_text("utf-8"))
     except (OSError, ValueError):
         answer = {}
-    print(
-        {key: answer.get(key) for key in ("subtype", "is_error", "num_turns", "total_cost_usd", "permission_denials")}
-    )
+    keys = ("subtype", "is_error", "num_turns", "total_cost_usd", "permission_denials")
+    show(str({key: answer.get(key) for key in keys}))
     cost = answer.get("total_cost_usd")
     good = not answer.get("is_error", True) and answer.get("subtype") == "success"
     ended = "success" if good else "error" if answer.get("subtype") in (None, "success") else str(answer["subtype"])

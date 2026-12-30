@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import subprocess
 import time
 import urllib.error
@@ -15,10 +16,16 @@ from typing import Any, NoReturn
 ROOT = Path(__file__).resolve().parent.parent
 API = "https://api.github.com"
 WAITS = (2, 8)  # seconds before a read is tried again
-# What a person does not see and a model does: tags, text direction, zero width, and control characters.
+# What a person does not see and a model or a program does: control characters, text direction, zero width, tags and
+# blank letters. Two kinds stay where they do their work: a joiner between two emoji or two letters of a script that
+# needs it (Persian, Hindi), and one emoji style mark after a symbol. Elsewhere, or in a row, they can carry a message.
+_JOINED = "\u0600-\u1cff\u2190-\u2bff\U0001f000-\U0001faff"
+_SYMBOL = "\xa9\xae\u2010-\u2027\u2030-\u205e\u2100-\u2bff\u3030\u303d\u3297\u3299\U0001f000-\U0001faff"
 HIDDEN = re.compile(
-    "[\U000e0000-\U000e01ef\u202a-\u202e\u2066-\u2069\u200b\u200e\u200f\u2060-\u2064\ufeff"
-    "\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]"
+    "[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b\u200e\u200f"
+    "\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0d\ufeff\uffa0\ufff9-\ufffb\U0001d173-\U0001d17a\U000e0000-\U000e0fff]"
+    f"|(?<![{_JOINED}\ufe0f])[\u200c\u200d]|[\u200c\u200d](?![{_JOINED}])"
+    f"|(?<![{_SYMBOL}])(?:(?<![#*0-9])[\ufe0e\ufe0f]|[\ufe0e\ufe0f](?!\u20e3))"
 )
 SETTINGS: dict[str, type] = {
     "repo": str,
@@ -44,6 +51,18 @@ JEST: dict[str, type] = {"node": str, "review_test_name": str, "code_suffixes": 
 def visible(text: str) -> str:
     """The text without what a person reading it would not see."""
     return HIDDEN.sub("", text)
+
+
+def show(text: str, head: str = "") -> None:
+    """Print text of an agent, or of code from outside, so that neither GitHub nor a reader takes it for ours.
+
+    GitHub obeys "::error::" at the start of a line and "##[error]" anywhere. A random word switches this off and on.
+    HEAD is our own line above the text. Each line of the text starts with a bar, so it cannot look like one of ours.
+    """
+    pause = secrets.token_hex(16)
+    first = [" ".join(visible(head).split())] if head else []
+    rows = [*first, *(f"| {visible(row)}" for row in text.splitlines())]
+    print("\n".join([f"::stop-commands::{pause}", *rows, f"::{pause}::"]), flush=True)
 
 
 def stop(why: str) -> NoReturn:

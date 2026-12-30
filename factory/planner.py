@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from factory.common import set_output, write_json
+from factory.common import set_output, show, write_json
 
 
 def read(answer: dict[str, Any]) -> dict[str, Any]:
@@ -88,7 +88,7 @@ def main() -> None:
     if args.step == "read":
         plan = read(load(args.answer))
         write_json(args.out, plan)
-        print(json.dumps(plan, indent=2))
+        show(json.dumps(plan, indent=2))
         cost = plan["cost_usd"]
         set_output(status=plan["status"] or "", cost="unknown" if cost is None else f"{cost:.4f}")
         return

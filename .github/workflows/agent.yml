@@ -85,18 +85,31 @@ jobs:
           node-version: ${{ steps.tools.outputs.node }}
           package-manager-cache: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
         with:
           python-version: ${{ inputs.python }}
-      - name: What the target's checks need
-        if: ${{ !contains(fromJSON('["classify", "release-note", "lessons"]'), inputs.role) }}
-        run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
+          update-environment: false # so its folder is not on the PATH of the step with the key
       - name: Claude Code, and the sandbox its commands run in
+        env:
+          TARGET_PYTHON: ${{ steps.python.outputs.python-path }}
         run: |
           npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
           sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat
           # Ubuntu 24.04 stops bubblewrap unless this is off (code.claude.com/docs/en/sandbox-troubleshooting)
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           cp -a target/.git git-before
+          sudo mkdir /opt/target-python
+          sudo ln -s "$TARGET_PYTHON" /opt/target-python/python
+          sudo ln -s "$TARGET_PYTHON" /opt/target-python/python3
+      # From here on this machine holds code of others: the target's packages, in the folder of its Python. They were
+      # installed shut in, and only the agent's sandbox may run them. The steps below use the system's own Python.
+      - name: What the target's checks need
+        if: ${{ !contains(fromJSON('["classify", "release-note", "lessons"]'), inputs.role) }}
+        env:
+          TARGET_PYTHON: ${{ steps.python.outputs.python-path }}
+        run: |
+          PYTHONPATH=factory /usr/bin/python3 -m factory.setup_target --target "$TARGET" --repo target \
+            --python "$TARGET_PYTHON"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ inputs.role == 'reviewer' || inputs.role == 'repair' || contains(fromJSON('["release-note", "lessons"]'), inputs.role) }}
         with:
@@ -130,12 +143,12 @@ jobs:
           if [ "$ROLE" = coder ] || [ "$ROLE" = triage ]; then
             cp intake/task.md task.md
           elif [ "$ROLE" = classify ]; then
-            PYTHONPATH=factory python3 -m factory.classify task --intake intake --out task.md
+            PYTHONPATH=factory /usr/bin/python3 -m factory.classify task --intake intake --out task.md
           elif [ "$ROLE" = release-note ] || [ "$ROLE" = lessons ]; then
-            PYTHONPATH=factory python3 -m factory.notes "$ROLE" --target "$TARGET" --repo target --run change \
+            PYTHONPATH=factory /usr/bin/python3 -m factory.notes "$ROLE" --target "$TARGET" --repo target --run change \
               --issue intake/task.md --out task.md
           else
-            PYTHONPATH=factory python3 -m factory.review "$ROLE" --repo target --patch change/change.patch \
+            PYTHONPATH=factory /usr/bin/python3 -m factory.review "$ROLE" --repo target --patch change/change.patch \
               --issue intake/task.md --review change/review.json --proof change/proof.json --out task.md
           fi
       - name: The agent
@@ -146,30 +159,34 @@ jobs:
           PROMPT: ${{ inputs.role == 'repair' && 'coder' || inputs.role }}
           BUDGET_USD: ${{ inputs.budget_usd }}
           EFFORT: ${{ contains(fromJSON('["release-note", "lessons"]'), inputs.role) && 'low' || 'medium' }}
-        run: factory/agent/run.sh "$TARGET" target task.md answer.json
+          TARGET_PYTHON: ${{ steps.python.outputs.python-path }}
+        # The agent's commands find the target's Python first, and its other programs last: none stands in for git or bash.
+        run: |
+          PATH="/opt/target-python:$PATH:$(dirname "$TARGET_PYTHON")" \
+            factory/agent/run.sh "$TARGET" target task.md answer.json
       - name: Its verdict
         id: read
         if: ${{ !cancelled() && inputs.role == 'reviewer' }}
-        run: PYTHONPATH=factory python3 -m factory.review read --answer answer.json --out out/review.json
+        run: PYTHONPATH=factory /usr/bin/python3 -m factory.review read --answer answer.json --out out/review.json
       - name: The kind of the issue
         id: classify
         if: ${{ !cancelled() && inputs.role == 'classify' }}
-        run: PYTHONPATH=factory python3 -m factory.classify read --intake intake --answer answer.json --out out/classify.json
+        run: PYTHONPATH=factory /usr/bin/python3 -m factory.classify read --intake intake --answer answer.json --out out/classify.json
       - name: Its decision
         id: triage
         if: ${{ !cancelled() && inputs.role == 'triage' }}
-        run: PYTHONPATH=factory python3 -m factory.triage --answer answer.json --out out/triage.json
+        run: PYTHONPATH=factory /usr/bin/python3 -m factory.triage --answer answer.json --out out/triage.json
       - name: Its release note
         if: ${{ !cancelled() && inputs.role == 'release-note' }}
-        run: PYTHONPATH=factory python3 -m factory.notes read-release-note --answer answer.json --out out/release-note.json
+        run: PYTHONPATH=factory /usr/bin/python3 -m factory.notes read-release-note --answer answer.json --out out/release-note.json
       - name: Its lessons
         id: lessons
         if: ${{ !cancelled() && inputs.role == 'lessons' }}
-        run: PYTHONPATH=factory python3 -m factory.notes read-lessons --answer answer.json --out out/lessons.json
+        run: PYTHONPATH=factory /usr/bin/python3 -m factory.notes read-lessons --answer answer.json --out out/lessons.json
       - name: Its changes as a patch
         id: collect
         if: ${{ !cancelled() && (inputs.role == 'coder' || inputs.role == 'repair') }}
-        run: PYTHONPATH=factory python3 -m factory.collect --repo target --git-dir git-before --answer answer.json --out out
+        run: PYTHONPATH=factory /usr/bin/python3 -m factory.collect --repo target --git-dir git-before --answer answer.json --out out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

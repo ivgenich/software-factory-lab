@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from factory.common import set_output, visible, write_json
+from factory.common import set_output, show, visible, write_json
 
 SHOWN = 400  # characters of another issue's text
 
@@ -82,7 +82,7 @@ def main() -> None:
         answer = {}
     found = read(answer, older, json.loads((args.intake / "run.json").read_text("utf-8"))["reply"])
     write_json(args.out, found)
-    print(found)
+    show(str(found))
     set_output(next="stop" if found["kind"] in ("duplicate", "thanks") else "go")
 
 
