@@ -167,7 +167,7 @@ jobs:
       - name: Its verdict
         id: read
         if: ${{ !cancelled() && inputs.role == 'reviewer' }}
-        run: PYTHONPATH=factory /usr/bin/python3 -m factory.review read --answer answer.json --out out/review.json
+        run: PYTHONPATH=factory /usr/bin/python3 -m factory.review read --answer answer.json --patch change/change.patch --out out/review.json
       - name: The kind of the issue
         id: classify
         if: ${{ !cancelled() && inputs.role == 'classify' }}
@@ -178,15 +178,15 @@ jobs:
         run: PYTHONPATH=factory /usr/bin/python3 -m factory.triage --answer answer.json --out out/triage.json
       - name: Its release note
         if: ${{ !cancelled() && inputs.role == 'release-note' }}
-        run: PYTHONPATH=factory /usr/bin/python3 -m factory.notes read-release-note --answer answer.json --out out/release-note.json
+        run: PYTHONPATH=factory /usr/bin/python3 -m factory.notes read-release-note --answer answer.json --run change --out out/release-note.json
       - name: Its lessons
         id: lessons
         if: ${{ !cancelled() && inputs.role == 'lessons' }}
-        run: PYTHONPATH=factory /usr/bin/python3 -m factory.notes read-lessons --answer answer.json --out out/lessons.json
+        run: PYTHONPATH=factory /usr/bin/python3 -m factory.notes read-lessons --answer answer.json --run change --out out/lessons.json
       - name: Its changes as a patch
         id: collect
         if: ${{ !cancelled() && (inputs.role == 'coder' || inputs.role == 'repair') }}
-        run: PYTHONPATH=factory /usr/bin/python3 -m factory.collect --repo target --git-dir git-before --answer answer.json --out out
+        run: PYTHONPATH=factory /usr/bin/python3 -m factory.collect --repo target --git-dir git-before --answer answer.json --out out ${{ inputs.role == 'repair' && '--of change/change.patch' || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from factory import gate, intake, lessons, report
-from factory.common import GitHub, GitHubError, branch_for, git, load_target, set_output, stop
+from factory.common import GitHub, GitHubError, branch_for, git, load_target, set_output, sha256, stop
 from factory.review import BLOCKED, REVIEW_FAILED, judged
 
 
@@ -36,16 +36,29 @@ def read(path: Path) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def about(name: str, folder: Path, patch: Path | None = None) -> dict[str, Any]:
+    """What a file says about the patch in its FOLDER, or about PATCH. Nothing when it judged another one.
+
+    After "Re-run failed jobs" the files of an earlier attempt can lie beside a new patch.
+    """
+    found = read(folder / name)
+    seen = sha256(patch or folder / "change.patch")
+    return found if seen and found.get("patch_sha256") == seen else {}
+
+
 def pick(run: Path) -> Path:
     """The folder of the change to publish: the repair when it is done and passed, else the first one."""
     repair = run / "repair"
-    good = read(repair / "result.json").get("status") == "done" and read(repair / "verify.json").get("ok") is True
+    first = sha256(run / "change.patch")
+    ours = first is not None and read(repair / "cost.json").get("repairs") == first
+    good = ours and about("verify.json", repair).get("ok") is True
+    good = good and read(repair / "result.json").get("status") == "done"
     return repair if good else run
 
 
 def published_change(run: Path) -> Path:
     """The folder of the change that is meant for the owner: without findings there was nothing to repair."""
-    return pick(run) if judged(read(run / "review.json"))[0] == BLOCKED else run
+    return pick(run) if judged(about("review.json", run))[0] == BLOCKED else run
 
 
 def total_cost(run: Path) -> tuple[float | None, list[str]]:
@@ -363,9 +376,9 @@ def run_job() -> None:
         raise SystemExit("Not published: these are not the files the preview showed.")
     target = load_target(args.target)
     run = read(args.run / "run.json")
-    review = read(args.run / "review.json")
+    review = about("review.json", args.run)
     chosen = published_change(args.run)
-    result, verify = answered(args.run, chosen), read(chosen / "verify.json")
+    result, verify = answered(args.run, chosen), about("verify.json", chosen)
     run["cost_usd"], run["cost_missing"] = total_cost(args.run)
     issue = int(run["issue"])
     # The gate runs again here, on the patch itself. The proof and the checks are the verify job's word: it ran the
@@ -373,14 +386,15 @@ def run_job() -> None:
     found = gate.check(chosen / "change.patch", args.repo, target) if result.get("status") == "done" else []
     action, first, detail, outcome, reasons = decide(result, verify, found, review, chosen != args.run)
     add, drop = new_labels(read(args.run / "classify.json").get("kind"), run.get("labels", []))
-    note, learned = read(args.run / "release-note.json"), read(args.run / "lessons.json")
+    note = about("release-note.json", args.run, chosen / "change.patch")
+    learned = about("lessons.json", args.run)
     title = body = message = ""
     # Both a change to publish and one whose review failed are shown whole.
     shown = action == "pr" or (action == "none" and result.get("status") == "done")
     patch = (chosen / "change.patch").read_text("utf-8", "replace") if shown else ""
     if action == "pr":
         message = report.pr_title(result, issue)
-        proofs = [read(folder / "proof.json") for folder in (args.run, args.run / "repair")]
+        proofs = [about("proof.json", folder) for folder in (args.run, args.run / "repair")]
         title = f"{outcome}: {message}" if outcome == report.NEEDS_REVIEW else message
         body = report.pr_body(
             result, verify, run, issue, args.run_url, review, chosen != args.run, note, learned, *proofs
@@ -388,7 +402,9 @@ def run_job() -> None:
     if args.dry_run:
         code = approval_code(seen, target, run) if args.ask and action != "none" else ""
         set_output(outcome=outcome, reasons=" ".join(reasons))  # only for the record
-        set_output(digest=seen, action=action, lessons_digest=lessons.digest(args.run / "lessons.json"))
+        set_output(
+            digest=seen, action=action, lessons_digest=lessons.digest(args.run / "lessons.json") if learned else ""
+        )
         print(f"DRY RUN: nothing is pushed or posted.\naction: {action}\nbase: {run['base']}")
         print(f"outcome: {outcome}{f' ({", ".join(reasons)})' if reasons else ''}")
         print(f"labels: add {add}, take off {drop}")

@@ -16,7 +16,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from factory import gate, intake, publish, report, verify  # noqa: E402
-from factory.common import GitHubError, load_target  # noqa: E402
+from factory.common import GitHubError, load_target, sha256  # noqa: E402
 
 OLD = "def add(a, b):\n    return a - b\n"
 NEW = "def add(a, b):\n    return a + b\n"
@@ -31,6 +31,27 @@ def sh(repo: Path, *args: str) -> str:
         capture_output=True,
         text=True,
     ).stdout
+
+
+def bound(run: Path) -> None:
+    """Write into the files of a run which patch they judged, as the scripts do."""
+
+    def add(name: str, patch: Path, key: str = "patch_sha256") -> None:
+        file = run / name
+        try:
+            value = json.loads(file.read_text())
+        except (OSError, ValueError):
+            return
+        if patch.exists() and value and isinstance(value, dict):
+            file.write_text(json.dumps({key: sha256(patch)} | value))
+
+    first, second = run / "change.patch", run / "repair/change.patch"
+    for name in ("verify.json", "review.json", "proof.json", "lessons.json"):
+        add(name, first)
+    for name in ("verify.json", "proof.json"):
+        add(f"repair/{name}", second)
+    add("repair/cost.json", first, "repairs")
+    add("release-note.json", publish.pick(run) / "change.patch")
 
 
 class Repo(unittest.TestCase):
@@ -378,6 +399,7 @@ class Publish(Repo):
             (run / f"{name}.json").write_text(json.dumps(value))
         if self.APPROVED and not (run / "review.json").exists():
             (run / "review.json").write_text(json.dumps(self.APPROVED))
+        bound(run)
         self.before_publish(run)
         argv = [
             "publish",

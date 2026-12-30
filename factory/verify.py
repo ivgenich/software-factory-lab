@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from factory import evidence, gate, jest, mutate, suite
-from factory.common import git, load_target, set_output, show, stop, write_json
+from factory.common import git, load_target, set_output, sha256, show, stop, write_json
 
 TIMEOUT = 600
 MAX_REPORT = 50_000_000  # bytes
@@ -391,7 +391,7 @@ def main() -> None:
     args = parser.parse_args()
     start, target = time.monotonic(), load_target(args.target)
     check_jail(args.repo)
-    report = verify(args.patch, args.repo, target)
+    report = {"patch_sha256": sha256(args.patch)} | verify(args.patch, args.repo, target)
     write_json(args.out, report)
     set_output(ok=str(report["ok"]).lower())
     # The verdict is written. What follows can only add to the file.

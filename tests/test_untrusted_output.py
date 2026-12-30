@@ -87,7 +87,9 @@ class Output(Repo):
         good = {"is_error": False, "subtype": "success"}
         note = {"visible": True, "note": EVIL, "reason": "r"}
         answer.write_text(json.dumps(good | {"structured_output": note, "permission_denials": [EVIL]}))
-        self.assertHarmless(self.main(notes, "read-release-note", "--answer", answer, "--out", out / "note"))
+        self.assertHarmless(
+            self.main(notes, "read-release-note", "--answer", answer, "--run", out, "--out", out / "note")
+        )
         git = self.repo / ".git"
         self.assertHarmless(self.main(collect, "--repo", self.repo, "--git-dir", git, "--answer", answer, "--out", out))
         kind = {"kind": "bug", "duplicate_of": 0, "reason": EVIL}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -75,6 +76,7 @@ class Record(Repo):
 
     def record(self, **env: str) -> dict:
         """What the preview's step writes. The outcome is that of publish.decide on the same files."""
+        test_factory.bound(self.run_dir)
         chosen = publish.published_change(self.run_dir)
         checked, said = publish.read(chosen / "verify.json"), publish.read(self.run_dir / "review.json")
         found = publish.decide(publish.answered(self.run_dir, chosen), checked, [], said, chosen != self.run_dir)
@@ -105,7 +107,7 @@ class Record(Repo):
         self.assertEqual(got["run"], {"id": 99, "attempt": 2, "url": "https://e/99"})
         self.assertEqual((got["repository"], got["issue"]), ("ivgenich/coach-mcp-for-garmin", 7))
         self.assertEqual(got["base_commit"], "b" * 40)
-        self.assertEqual(got["patch_sha256"], record.hashlib.sha256(TEXT.encode()).hexdigest())
+        self.assertEqual(got["patch_sha256"], hashlib.sha256(TEXT.encode()).hexdigest())
         self.assertEqual((got["change_of"], got["repairs"], got["cost_usd"]), ("coder", 0, 1.6))
         self.assertEqual(got["cost_missing"], [])
         coder = got["agents"]["coder"]
@@ -136,7 +138,7 @@ class Record(Repo):
         (self.run_dir / "repair/change.patch").write_text("repaired")
         got = self.record()
         self.assertEqual((got["change_of"], got["repairs"], got["cost_missing"]), ("repair", 1, ["repair"]))
-        self.assertEqual(got["patch_sha256"], record.hashlib.sha256(b"repaired").hexdigest())
+        self.assertEqual(got["patch_sha256"], hashlib.sha256(b"repaired").hexdigest())
         finding = {"severity": "blocking", "test": "shown", "test_after_repair": "gone"}
         self.assertEqual(got["review"], {"outcome": "BLOCKED", "findings": [finding]})
         self.assertEqual((got["suite"]["state"], got["suite"]["fails_now"]), ("not_run", None))

@@ -80,3 +80,4 @@ jobs:
         with:
           name: ${{ inputs.change }}-proof
           path: proof
+          overwrite: true # "Re-run failed jobs" uploads it again
