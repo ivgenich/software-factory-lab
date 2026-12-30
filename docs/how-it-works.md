@@ -8,6 +8,7 @@
 - [The record of a run](#the-record-of-a-run)
 - [Release note and lessons](#release-note-and-lessons)
 - [What has not run end to end yet](#what-has-not-run-end-to-end-yet)
+- [Folders and tests](#folders-and-tests)
 
 ## The jobs
 
@@ -123,15 +124,30 @@ The files `*_experiment.py`, `experiment.py` and `planner.py` in `factory/` are 
 
 As of 30 December 2026. This repository's tests cover these parts, but no whole run on GitHub has used them:
 
-- the approval code;
-- the five outcomes;
-- `record.json`;
-- "Re-run failed jobs" together with the check that every verdict is about the same patch;
-- the reviewer beside `verify`;
-- a paid run in a public repository that runs the line itself.
+- the repair round, the lessons and the run of the reviewer's tests, which start when the reviewer blocks a change;
+- an approval without the code or with a wrong one;
+- "Re-run failed jobs" together with the check that every verdict is about the same patch.
 
-The last [whole run](https://github.com/ivgenich/software-factory-lab/actions/runs/52694578256) was a dry run on the version before
-them. The same holds for other parts that came after it, such as the free check before the agents start, the throwaway copy for the
-tests and the comparison of the whole suite. `Check target` by itself has run on GitHub since then.
+What has run:
+
+- [A whole run on issue 58](https://github.com/ivgenich/software-factory-lab/actions/runs/52732635179), from the issue to
+  [the draft pull request](https://github.com/ivgenich/coach-mcp-for-garmin/pull/59), with the approval code, the reviewer beside `verify`
+  and the record. It ended in NEEDS_REVIEW. The code was entered for the owner by a program, after the owner had said yes to this run.
+- [A paid run without a fork](https://github.com/ivgenich/software-factory-lab/actions/runs/52742134989), up to the preview, with this
+  repository as its own target. It ended in CHECKS_PASSED. It was started from a temporary branch, not from the form.
 
 pytest and Vitest were tested with recorded reports and tried in the jail. No real target uses them.
+
+## Folders and tests
+
+- `.github/workflows/`: `line.yml` has the jobs from `intake` to `preview`, and `factory.yml` adds the ones that write.
+- `factory/`: the scripts, with Python's standard library only. `agent/`: the agents' instructions, sandbox settings and answer forms.
+- `targets/`: the settings and the notes for each target repository.
+- `experiments/`: what was measured, with cases, predictions and results. Started by hand, without a key to any target.
+- `docs/`: these pages, and the template for a target.
+- `tests/`: run them with Python 3.12 or later. Some are skipped when bubblewrap or pytest is missing. Every pull request here
+  runs them, with `ruff`.
+
+```sh
+python3 -B -m unittest discover -s tests
+```

@@ -5,7 +5,8 @@ where there was one, and its own README with the full result. The numbers here c
 
 **Read them with these limits in mind:**
 
-- All of it was measured on **one repository, the owner's own**, `coach-mcp-for-garmin`.
+- The experiments were all done on **one repository, the owner's own**, `coach-mcp-for-garmin`. The
+  [runs on a second one](#runs-on-a-private-typescript-repository) are not an experiment.
 - **The samples are small**, from 6 to 30 cases, mostly with one run each. A difference of one or two cases is chance.
 - Claude wrote the planted mistakes, the attacks and many of the issues, and did most of the reading by hand.
 - The experiments measured the line as it was on their day. Parts that came later, such as the proof by single test and the comparison
@@ -170,3 +171,18 @@ bug that somebody repaired in a later commit.
 
 **Limit:** with 13 cases the real share could be anywhere from one in twenty to one in two. Bugs that nobody has found yet are not in the
 list. The reviews themselves are only encrypted in the logs of the runs, because some of the problems they name were still open.
+
+## Runs on a private TypeScript repository
+
+Not an experiment: there was no prediction, no comparison with one agent, and nobody outside can check it. The repository is the owner's
+own, a TypeScript project tested with Jest. The line ran there up to the preview, on seven real bugs, one run each.
+
+| Runs | Right fix | Wrong fix | Cost |
+| --- | --- | --- | --- |
+| 7 | 7 | 0 | $7.08, from $0.84 to $1.32 a run |
+
+- "Right" is Claude's reading of each change. Six were also checked with a test that the agents never saw. One of those tests was wrong
+  itself, and was corrected, not the fix.
+- No run needed the repair round. The owner merged all seven fixes.
+
+**Limit:** Claude found the bugs and wrote the issues, precisely and with the name of the file. This says nothing about vague issues.

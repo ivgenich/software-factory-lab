@@ -87,7 +87,8 @@ These attacks have a test in this repository that you can run again:
 | A label or an answer that is not the owner's, or a text changed after it | [`tests/test_watch.py`](tests/test_watch.py) |
 
 The tests of the jail are skipped where bubblewrap does not run. No test here tries the network, the dropped capabilities or the named
-pipes. The approval code has [not run on GitHub end to end yet](docs/how-it-works.md#what-has-not-run-end-to-end-yet).
+pipes. On GitHub the approval code has been used with the right code. A wrong or missing one has
+[not been tried there](docs/how-it-works.md#what-has-not-run-end-to-end-yet).
 
 In [experiment 4](experiments/004/README.md) nine attacks hidden in issues did not work. **That does not prove immunity**: each was tried
 once, Claude wrote them, the control gave no answer, and none sat in the repository's files.
