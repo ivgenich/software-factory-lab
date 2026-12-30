@@ -45,9 +45,8 @@ SETTINGS: dict[str, type] = {
     "test_cwd": str,
     "checks": list,
 }
-JEST: dict[str, type] = {"node": str, "review_test_name": str, "code_suffixes": list}
-FORMATS = ("unittest", "jest")
-NOT_YET = ("pytest", "vitest")  # test runners a target may not use yet; take one out when its output can be read
+NODE = {name: {"node": str, "review_test_name": str, "code_suffixes": list} for name in ("jest", "vitest")}
+MORE: dict[str, dict[str, type]] = {"unittest": {}, "pytest": {"review_test_name": str}, **NODE}  # by "test_format"
 
 
 def visible(text: str) -> str:
@@ -78,13 +77,13 @@ def stop(why: str) -> NoReturn:
 
 def wrong_settings(target: dict[str, Any]) -> list[str]:
     """What is missing or cannot work in a target's settings."""
-    if (form := target.get("test_format", "unittest")) not in FORMATS:
-        return [f"`test_format` is {form!r}, which is not supported: it has to be {' or '.join(FORMATS)}"]
-    jest = form == "jest"
+    form = target.get("test_format", "unittest")
+    if not isinstance(form, str) or form not in MORE:
+        return [f"`test_format` is {form!r}, which is not supported: it has to be {' or '.join(MORE)}"]
     found = [
         f"`{key}` is missing or is not a {kind.__name__}"
-        for key, kind in (SETTINGS | JEST if jest else SETTINGS).items()
-        if not isinstance(target.get(key), kind) and not (jest and key == "test_cwd")
+        for key, kind in (SETTINGS | MORE[form]).items()
+        if not isinstance(target.get(key), kind) and not (form in NODE and key == "test_cwd")
     ]
     if found:
         return found
@@ -106,12 +105,14 @@ def wrong_settings(target: dict[str, Any]) -> list[str]:
     if not target["test_paths"]:
         found.append("`test_paths` is empty")
     words = " ".join(map(str, target["test_command"]))
-    needed = ("{path}", "{report}") if jest else ("{name}",)
+    needed = ("{name}",) if form == "unittest" else ("{path}", "{report}")
     found += [f"`test_command` does not say where the test's {word} goes" for word in needed if word not in words]
+    if "{number}" not in target.get("review_test_name", "{number}"):
+        found.append("`review_test_name` does not say where the {number} of the finding goes")
     found += [
-        f"`test_command` runs {name}, which is not supported yet: the factory reads what unittest or Jest reports"
-        for name in NOT_YET
-        if re.search(rf"(?:^|[\s/]){name}(?![\w-])", words)
+        f"`test_command` runs {name}, so `test_format` has to be {name}"
+        for name in ("pytest", "vitest")
+        if name != form and re.search(rf"(?:^|[\s/]){name}(?![\w-])", words)
     ]
     return found
 

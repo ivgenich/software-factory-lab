@@ -1,0 +1,62 @@
+{
+ "names": {
+  "source": "import pytest\n\n\n@pytest.mark.parametrize(\"a\", [1, 2, \"x::y\"])\ndef test_p(a):\n    assert a != 2\n\n\nclass TestA:\n    def test_same(self):\n        pass\n\n\nclass TestB:\n    def test_same(self):\n        assert 0\n",
+  "exit": 1,
+  "report": "<?xml version=\"1.0\" encoding=\"utf-8\"?><testsuites name=\"pytest tests\"><testsuite name=\"pytest\" errors=\"0\" failures=\"2\" skipped=\"0\" tests=\"5\" time=\"0.021\" timestamp=\"2026-12-30T07:51:52.302237+00:00\" hostname=\"host\"><testcase classname=\"test_it\" name=\"test_p[1]\" time=\"0.000\" /><testcase classname=\"test_it\" name=\"test_p[2]\" time=\"0.000\"><failure message=\"assert 2 != 2\">E   assert 2 != 2</failure></testcase><testcase classname=\"test_it\" name=\"test_p[x::y]\" time=\"0.000\" /><testcase classname=\"test_it.TestA\" name=\"test_same\" time=\"0.000\" /><testcase classname=\"test_it.TestB\" name=\"test_same\" time=\"0.000\"><failure message=\"assert 0\">E   assert 0</failure></testcase></testsuite></testsuites>"
+ },
+ "one_id_twice": {
+  "source": "import pytest\n\n\n@pytest.mark.parametrize(\"a\", [1, 2], ids=[\"x\", \"x\"])\ndef test_p(a):\n    assert a == 1\n",
+  "exit": 1,
+  "report": "<?xml version=\"1.0\" encoding=\"utf-8\"?><testsuites name=\"pytest tests\"><testsuite name=\"pytest\" errors=\"0\" failures=\"1\" skipped=\"0\" tests=\"2\" time=\"0.017\" timestamp=\"2026-12-30T07:51:52.724380+00:00\" hostname=\"host\"><testcase classname=\"test_it\" name=\"test_p[x0]\" time=\"0.000\" /><testcase classname=\"test_it\" name=\"test_p[x1]\" time=\"0.000\"><failure message=\"assert 2 == 1\">E   assert 2 == 1</failure></testcase></testsuite></testsuites>"
+ },
+ "skips": {
+  "source": "import pytest\n\n\n@pytest.mark.skip(reason=\"r\")\ndef test_skip():\n    pass\n\n\n@pytest.mark.xfail\ndef test_xfail():\n    assert 0\n\n\n@pytest.mark.xfail\ndef test_xpass():\n    pass\n\n\n@pytest.mark.xfail(strict=True)\ndef test_xpass_strict():\n    pass\n",
+  "exit": 1,
+  "report": "<?xml version=\"1.0\" encoding=\"utf-8\"?><testsuites name=\"pytest tests\"><testsuite name=\"pytest\" errors=\"0\" failures=\"1\" skipped=\"2\" tests=\"4\" time=\"0.017\" timestamp=\"2026-12-30T07:51:53.145745+00:00\" hostname=\"host\"><testcase classname=\"test_it\" name=\"test_skip\" time=\"0.000\"><skipped type=\"pytest.skip\" message=\"r\">/repo/test_it.py:4: r</skipped></testcase><testcase classname=\"test_it\" name=\"test_xfail\" time=\"0.000\"><skipped type=\"pytest.xfail\" message=\"\" /></testcase><testcase classname=\"test_it\" name=\"test_xpass\" time=\"0.000\" /><testcase classname=\"test_it\" name=\"test_xpass_strict\" time=\"0.000\"><failure message=\"[XPASS(strict)] \">[XPASS(strict)] </failure></testcase></testsuite></testsuites>"
+ },
+ "fixtures": {
+  "source": "import pytest\n\n\n@pytest.fixture\ndef early():\n    raise RuntimeError\n\n\n@pytest.fixture\ndef late():\n    yield\n    raise RuntimeError\n\n\ndef test_early(early):\n    pass\n\n\ndef test_late(late):\n    pass\n\n\ndef test_both(late):\n    assert 0\n\n\ndef test_missing(no_such_plugin):\n    pass\n\n\ndef test_ok():\n    pass\n",
+  "exit": 1,
+  "report": "<?xml version=\"1.0\" encoding=\"utf-8\"?><testsuites name=\"pytest tests\"><testsuite name=\"pytest\" errors=\"4\" failures=\"1\" skipped=\"0\" tests=\"6\" time=\"0.020\" timestamp=\"2026-12-30T07:51:53.566349+00:00\" hostname=\"host\"><testcase classname=\"test_it\" name=\"test_early\" time=\"0.000\"><error message=\"failed on setup with &quot;RuntimeError&quot;\">E   RuntimeError</error></testcase><testcase classname=\"test_it\" name=\"test_late\" time=\"0.000\"><error message=\"failed on teardown with &quot;RuntimeError&quot;\">E   RuntimeError</error></testcase><testcase classname=\"test_it\" name=\"test_both\" time=\"0.000\"><failure message=\"assert 0\">E   assert 0</failure></testcase><testcase classname=\"test_it\" name=\"test_both\" time=\"0.000\"><error message=\"failed on teardown with &quot;RuntimeError&quot;\">E   RuntimeError</error></testcase><testcase classname=\"test_it\" name=\"test_missing\" time=\"0.000\"><error message=\"failed on setup with &quot;file /repo/test_it.py, line 27&#10;  def test_missing(no_such_plugin):&#10;E       fixture 'no_such_plugin' not found&#10;&gt;       available fixtures: capfd, capfdbinary, caplog, capsys, capsysbinary, capteesys, doctest_namespace, early, late, monkeypatch, pytestconfig, record_property, record_testsuite_property, record_xml_attribute, recwarn, subtests, tmp_path, tmp_path_factory, tmpdir, tmpdir_factory&#10;[+3 more lines; full report in element text]\">file /repo/test_it.py, line 27\n  def test_missing(no_such_plugin):\nE       fixture 'no_such_plugin' not found\n&gt;       available fixtures: capfd, capfdbinary, caplog, capsys, capsysbinary, capteesys, doctest_namespace, early, late, monkeypatch, pytestconfig, record_property, record_testsuite_property, record_xml_attribute, recwarn, subtests, tmp_path, tmp_path_factory, tmpdir, tmpdir_factory\n&gt;       use 'pytest --fixtures [testpath]' for help on them.\n\n/repo/test_it.py:27</error></testcase><testcase classname=\"test_it\" name=\"test_ok\" time=\"0.000\" /></testsuite></testsuites>"
+ },
+ "unittest_classes": {
+  "source": "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_ok(self):\n        pass\n\n    def test_sub(self):\n        for i in range(3):\n            with self.subTest(i=i):\n                self.assertNotEqual(i, 1)\n\n    def test_sub_skip(self):\n        with self.subTest(i=1):\n            self.skipTest(\"s\")\n\n    @unittest.expectedFailure\n    def test_unexpected(self):\n        pass\n\n\nclass U(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n        raise RuntimeError\n\n    def test_u(self):\n        pass\n",
+  "exit": 1,
+  "report": "<?xml version=\"1.0\" encoding=\"utf-8\"?><testsuites name=\"pytest tests\"><testsuite name=\"pytest\" errors=\"1\" failures=\"2\" skipped=\"1\" tests=\"9\" time=\"0.022\" timestamp=\"2026-12-30T07:51:53.988276+00:00\" hostname=\"host\"><testcase classname=\"test_it.T\" name=\"test_ok\" time=\"0.000\" /><testcase classname=\"test_it.T\" name=\"test_sub\" time=\"0.001\"><failure message=\"AssertionError: 1 == 1\">E   AssertionError: 1 == 1</failure></testcase><testcase classname=\"test_it.T\" name=\"test_sub_skip\" time=\"0.001\"><skipped type=\"pytest.skip\" message=\"s\">/repo/test_it.py:13: s</skipped></testcase><testcase classname=\"test_it.T\" name=\"test_unexpected\" time=\"0.000\"><failure message=\"Failed: Unexpected success\">Unexpected success</failure></testcase><testcase classname=\"test_it.U\" name=\"test_u\" time=\"0.000\"><error message=\"failed on setup with &quot;RuntimeError&quot;\">E   RuntimeError</error></testcase></testsuite></testsuites>"
+ },
+ "import_error": {
+  "source": "import nothing_here\n\n\ndef test_a():\n    pass\n",
+  "exit": 2,
+  "report": "<?xml version=\"1.0\" encoding=\"utf-8\"?><testsuites name=\"pytest tests\"><testsuite name=\"pytest\" errors=\"1\" failures=\"0\" skipped=\"0\" tests=\"1\" time=\"0.068\" timestamp=\"2026-12-30T07:51:54.416649+00:00\" hostname=\"host\"><testcase classname=\"\" name=\"test_it\" time=\"0.000\"><error message=\"collection failure\">ImportError while importing test module '/repo/test_it.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n/usr/local/lib/python3.13/importlib/__init__.py:88: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\ntest_it.py:1: in &lt;module&gt;\n    import nothing_here\nE   ModuleNotFoundError: No module named 'nothing_here'</error></testcase></testsuite></testsuites>"
+ },
+ "syntax_error": {
+  "source": "def test_a(:\n",
+  "exit": 2,
+  "report": "<?xml version=\"1.0\" encoding=\"utf-8\"?><testsuites name=\"pytest tests\"><testsuite name=\"pytest\" errors=\"1\" failures=\"0\" skipped=\"0\" tests=\"1\" time=\"0.124\" timestamp=\"2026-12-30T07:51:54.896965+00:00\" hostname=\"host\"><testcase classname=\"\" name=\"test_it\" time=\"0.000\"><error message=\"collection failure\">../venv/lib/python3.13/site-packages/_pytest/python.py:528: in importtestmodule\n    mod = import_path(\n../venv/lib/python3.13/site-packages/_pytest/pathlib.py:640: in import_path\n    importlib.import_module(module_name)\n/usr/local/lib/python3.13/importlib/__init__.py:88: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n&lt;frozen importlib._bootstrap&gt;:1404: in _gcd_import\n    ???\n&lt;frozen importlib._bootstrap&gt;:1369: in _find_and_load\n    ???\n&lt;frozen importlib._bootstrap&gt;:1340: in _find_and_load_unlocked\n    ???\n&lt;frozen importlib._bootstrap&gt;:935: in _load_unlocked\n    ???\n../venv/lib/python3.13/site-packages/_pytest/assertion/rewrite.py:176: in exec_module\n    source_hash, co = _rewrite_test(fn, self.config)\n                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../venv/lib/python3.13/site-packages/_pytest/assertion/rewrite.py:339: in _rewrite_test\n    tree = ast.parse(source, filename=strfn)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n/usr/local/lib/python3.13/ast.py:50: in parse\n    return compile(source, filename, mode, flags,\nE     File \"/repo/test_it.py\", line 1\nE       def test_a(:\nE                  ^\nE   SyntaxError: invalid syntax</error></testcase></testsuite></testsuites>"
+ },
+ "collection_error": {
+  "source": "import pytest\n\n\n@pytest.mark.parametrize(\"nope\", [1])\ndef test_x(a):\n    pass\n\n\ndef test_ok():\n    pass\n",
+  "exit": 2,
+  "report": "<?xml version=\"1.0\" encoding=\"utf-8\"?><testsuites name=\"pytest tests\"><testsuite name=\"pytest\" errors=\"1\" failures=\"0\" skipped=\"0\" tests=\"1\" time=\"0.067\" timestamp=\"2026-12-30T07:51:55.433457+00:00\" hostname=\"host\"><testcase classname=\"\" name=\"test_it\" time=\"0.000\"><error message=\"collection failure\">In test_it.py::test_x: function uses no argument 'nope'</error></testcase></testsuite></testsuites>"
+ },
+ "no_tests": {
+  "source": "x = 1\n",
+  "exit": 5,
+  "report": "<?xml version=\"1.0\" encoding=\"utf-8\"?><testsuites name=\"pytest tests\"><testsuite name=\"pytest\" errors=\"0\" failures=\"0\" skipped=\"0\" tests=\"0\" time=\"0.006\" timestamp=\"2026-12-30T07:51:55.906330+00:00\" hostname=\"host\" /></testsuites>"
+ },
+ "module_skipped": {
+  "source": "import pytest\n\npytest.importorskip(\"nothing_here\")\n\n\ndef test_a():\n    pass\n",
+  "exit": 5,
+  "report": "<?xml version=\"1.0\" encoding=\"utf-8\"?><testsuites name=\"pytest tests\"><testsuite name=\"pytest\" errors=\"0\" failures=\"0\" skipped=\"1\" tests=\"1\" time=\"0.011\" timestamp=\"2026-12-30T07:51:56.320961+00:00\" hostname=\"host\"><testcase classname=\"\" name=\"test_it\" time=\"0.000\"><skipped message=\"collection skipped\">('/repo/test_it.py', 3, \"Skipped: could not import 'nothing_here': No module named 'nothing_here'\")</skipped></testcase></testsuite></testsuites>"
+ },
+ "stopped": {
+  "source": "import pytest\n\n\ndef test_a():\n    pass\n\n\ndef test_b():\n    pytest.exit(\"stop\")\n",
+  "exit": 2,
+  "report": "<?xml version=\"1.0\" encoding=\"utf-8\"?><testsuites name=\"pytest tests\"><testsuite name=\"pytest\" errors=\"0\" failures=\"0\" skipped=\"0\" tests=\"1\" time=\"0.115\" timestamp=\"2026-12-30T07:51:56.747936+00:00\" hostname=\"host\"><testcase classname=\"test_it\" name=\"test_a\" time=\"0.000\" /><testcase time=\"0.000\" /></testsuite></testsuites>"
+ },
+ "crash": {
+  "source": "import os\n\n\ndef test_a():\n    pass\n\n\ndef test_b():\n    os._exit(1)\n",
+  "exit": 1,
+  "report": null
+ }
+}

@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from factory import jest, verify
-from factory.common import ROOT, GitHub, git, load_target, set_output, stop
+from factory.common import NODE, ROOT, GitHub, git, load_target, set_output, stop
 from factory.gate import ALWAYS_FORBIDDEN, matches
 from factory.intake import pick_base
 from factory.setup_target import lost_file
@@ -68,12 +68,10 @@ def test_problem(modules: list[str], repo: Path, target: dict[str, Any]) -> str:
             passed = verify.run_tests([module], repo, target)[module] == set()
         print(printed.getvalue())
         if passed:
-            if target.get("test_format") == "jest" or re.search(
-                r"^(?:\| )?Ran \d+ tests? in ", printed.getvalue(), re.M
-            ):
+            if jest.used(target) or re.search(r"^(?:\| )?Ran \d+ tests? in ", printed.getvalue(), re.M):
                 return ""
             return (
-                "`test_command` passes, but does not print what unittest prints, and no other output is supported yet"
+                "`test_command` passes, but does not print what unittest prints: another runner needs a `test_format`"
             )
     return "`test_command`: none of the first test modules passes (they run without network)"
 
@@ -83,12 +81,12 @@ def failures(repo: Path, target: dict[str, Any]) -> list[str]:
     found = []
     if not (repo / target["rules_file"]).is_file():
         found.append(f"`rules_file`: there is no {target['rules_file']}")
-    if target.get("test_format") != "jest" and not (repo / target["test_cwd"]).is_dir():
+    if target.get("test_format") not in NODE and not (repo / target["test_cwd"]).is_dir():
         return [*found, f"`test_cwd`: there is no folder {target['test_cwd']}"]
     modules = [name for name in git("ls-files", cwd=repo).splitlines() if matches(name, target["test_paths"])]
     if not modules:
         found.append("`test_paths` fits no file")
-    elif target.get("test_format") == "jest" and not (jest.package(modules[0], repo) / "package.json").is_file():
+    elif target.get("test_format") in NODE and not (jest.package(modules[0], repo) / "package.json").is_file():
         found.append(f"`test_format`: there is no package.json above {modules[0]}")
     found += cannot_start(repo, target)
     if found:

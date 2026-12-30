@@ -1,19 +1,33 @@
-"""Test modules of a target that uses Jest: run one, and read the report Jest writes to a file.
+"""Test modules of a target whose runner writes a report to a file: run one, and read what Jest or Vitest reports.
 
 A target chooses this with "test_format": "jest". Its "test_command" may hold {path}, the module as seen from its own
 package, and must hold {report}, the file for the report. It runs in the package of the module: the nearest folder above
 it with a package.json, so one command serves a whole monorepo.
+
+"vitest" is the same, with a few answers of its own. pytest runs this way too, but in "test_cwd", and junit.py reads its
+report.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-NOT_LOADED = "it could not be loaded"
+from factory import junit
+from factory.junit import NOT_ENDED, NOT_LOADED
+
+HOOKS = "beforeAll or afterAll"  # as the name of what failed: a report says that one did, not which one
+# What stands in the report of a module without a test. Jest and Vitest call such a module failed, too.
+EMPTY = re.compile(r"must contain at least one test|^No test suite found in file |^No test found in suite ")
+
+
+def used(target: dict[str, Any]) -> bool:
+    """Whether the target's runner writes a report. Of unittest the factory reads what it prints."""
+    return target.get("test_format", "unittest") != "unittest"
 
 
 def package(module: str, repo: Path) -> Path:
@@ -23,23 +37,39 @@ def package(module: str, repo: Path) -> Path:
     raise ValueError(f"{module} is outside the repository")
 
 
-def outcome(report: dict[str, Any]) -> dict[str, Any]:
-    """{ran, failed, passed, tests} of one module, or {error} when it did not run as a test module."""
-    suites = report.get("testResults") or []
+def vitest_hook(report: dict[str, Any]) -> bool:
+    """Whether a hook failed outside the tests. Vitest then counts a "describe" as failed that has no failed test."""
+    failed = set()
+    for suite in report["testResults"]:
+        titles = [test["ancestorTitles"] for test in suite["assertionResults"] if test["status"] == "failed"]
+        failed |= {(suite["name"], *names[:end]) for names in titles for end in range(len(names) + 1)}
+    return report["numFailedTestSuites"] > len(failed)
+
+
+def outcome(report: dict[str, Any], module: str = "", vitest: bool = False) -> dict[str, Any]:
+    """{ran, failed, passed, tests, broken} of one module, or {error} when it did not run as a test module.
+
+    MODULE is its full path: Vitest also runs a module whose path only contains {path}.
+    """
+    suites = [suite for suite in report.get("testResults") or [] if suite.get("name", module) == module]
     if len(suites) != 1:
-        return {"error": "it did not run to its end"}
+        return {"error": NOT_ENDED}
     tests = suites[0]["assertionResults"]
+    if vitest and any(test["status"] == "pending" for test in tests):  # Vitest's word for a test without a result
+        return {"error": NOT_ENDED}
     failed = {test["fullName"] for test in tests if test["status"] == "failed"}
     if suites[0]["status"] == "failed" and not failed:
-        # Jest calls a module without a test failed, too.
-        empty = "must contain at least one test" in suites[0].get("message", "")
+        empty = EMPTY.search(suites[0].get("message", ""))
         return {"ran": 0, "failed": [], "passed": 0} if empty else {"error": NOT_LOADED}
+    # Beside a failed test this heading stands for a hook, and no test says that it failed.
+    said = re.search(r"^\s*● Test suite failed to run$", suites[0].get("message", ""), re.MULTILINE)
     passed = sum(test["status"] == "passed" for test in tests)
     return {
         "ran": passed + sum(test["status"] == "failed" for test in tests),
         "failed": sorted(failed),
         "passed": passed,
         "tests": states(tests),
+        "broken": [HOOKS] if failed and (vitest_hook(report) if vitest else said) else [],
     }
 
 
@@ -56,12 +86,13 @@ def states(tests: list[dict[str, Any]]) -> dict[str, str]:
 
 def as_run(found: dict[str, Any]) -> dict[str, Any]:
     """An outcome in the form of evidence.py."""
-    error = found.get("error")
-    state = (
-        ("not_loaded" if error == NOT_LOADED else "not_finished") if error else "ran" if found["ran"] else "no_tests"
-    )
-    failed = set(found["failed"]) if state == "ran" else None
-    return {"state": state, "failed": failed, "tests": found.get("tests", {}), "groups": [], "unnamed": 0, "hidden": 0}
+    run: dict[str, Any] = {"state": "ran", "failed": None, "unnamed": 0, "hidden": 0}
+    run |= {"tests": found.get("tests", {}), "groups": found.get("groups", [])}
+    if error := found.get("error"):
+        return run | {"state": "not_loaded" if error == NOT_LOADED else "not_finished"}
+    if broken := found.get("broken"):
+        return run | {"state": "not_loaded", "failed": {*found["failed"], *broken}, "broken": broken}
+    return run | ({"failed": set(found["failed"])} if found["ran"] else {"state": "no_tests"})
 
 
 def run(
@@ -75,18 +106,20 @@ def run(
 
     READ returns a file the command wrote at the top of the checkout, by its name: the jail of verify.py runs in a copy.
     """
-    folder = package(module, repo)
-    path = (repo / module).relative_to(folder).as_posix()
+    form = target["test_format"]
+    folder = repo / target["test_cwd"] if form == "pytest" else package(module, repo)
+    path = (repo / module).relative_to(folder, walk_up=True).as_posix()
     name = f".factory-report-{uuid.uuid4().hex}.json"
     report = repo.resolve() / name
     command = [part.replace("{path}", path).replace("{report}", str(report)) for part in target["test_command"]]
     passed, output = start(command, folder)
     try:
-        found = outcome(json.loads(read(name)))
-    except (OSError, ValueError, KeyError, TypeError):
-        found = {"error": "it did not run to its end"}
+        text, full = read(name), str(repo.resolve() / module)
+        found = junit.outcome(text) if form == "pytest" else outcome(json.loads(text), full, form == "vitest")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        found = {"error": NOT_ENDED}
     finally:
         report.unlink(missing_ok=True)
-    if not passed and not found.get("failed") and found.get("ran"):
+    if not passed and not found.get("failed") and not found.get("broken") and found.get("ran"):
         found = {"error": "its tests passed, but the command failed"}
     return found, output

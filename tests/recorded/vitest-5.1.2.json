@@ -1,0 +1,72 @@
+{
+ "names": {
+  "source": "import { afterAll, beforeAll, beforeEach, describe, expect, it, test } from \"vitest\";\ntest(\"top\", () => {});\ntest(\"twice\", () => {});\ntest(\"twice\", () => {\n  throw new Error(\"x\");\n});\ntest.each([1, 2])(\"each %i\", (n) => {\n  expect(n).toBe(1);\n});\ndescribe(\"a\", () => {\n  it(\"same\", () => {});\n  describe(\"b\", () => {\n    it(\"same\", () => {\n      expect(1).toBe(2);\n    });\n  });\n});\n",
+  "exit": 1,
+  "report": "{\"numTotalTestSuites\":3,\"numPassedTestSuites\":0,\"numFailedTestSuites\":3,\"numPendingTestSuites\":0,\"numTotalTests\":7,\"numPassedTests\":4,\"numFailedTests\":3,\"numPendingTests\":0,\"numTodoTests\":0,\"startTime\":1798617956370,\"success\":false,\"testResults\":[{\"assertionResults\":[{\"ancestorTitles\":[],\"fullName\":\"top\",\"status\":\"passed\",\"title\":\"top\",\"duration\":1.6941649999999981,\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]},{\"ancestorTitles\":[],\"fullName\":\"twice\",\"status\":\"passed\",\"title\":\"twice\",\"duration\":0.14624200000000087,\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]},{\"ancestorTitles\":[],\"fullName\":\"twice\",\"status\":\"failed\",\"title\":\"twice\",\"duration\":2.1945599999999956,\"failureMessages\":[\"Error: x\"],\"meta\":{},\"tags\":[],\"benchmarks\":[]},{\"ancestorTitles\":[],\"fullName\":\"each 1\",\"status\":\"passed\",\"title\":\"each 1\",\"duration\":0.5398820000000057,\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]},{\"ancestorTitles\":[],\"fullName\":\"each 2\",\"status\":\"failed\",\"title\":\"each 2\",\"duration\":3.412920999999983,\"failureMessages\":[\"AssertionError: expected 2 to be 1 // Object.is equality\"],\"meta\":{},\"tags\":[],\"benchmarks\":[]},{\"ancestorTitles\":[\"a\"],\"fullName\":\"a same\",\"status\":\"passed\",\"title\":\"same\",\"duration\":0.19686000000001513,\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]},{\"ancestorTitles\":[\"a\",\"b\"],\"fullName\":\"a b same\",\"status\":\"failed\",\"title\":\"same\",\"duration\":0.6646719999999959,\"failureMessages\":[\"AssertionError: expected 1 to be 2 // Object.is equality\"],\"meta\":{},\"tags\":[],\"benchmarks\":[]}],\"startTime\":1798617956527,\"endTime\":1798617956535.6646,\"status\":\"failed\",\"message\":\"\",\"name\":\"/repo/it.test.ts\"}]}"
+ },
+ "skips": {
+  "source": "import { afterAll, beforeAll, beforeEach, describe, expect, it, test } from \"vitest\";\ntest(\"ok\", () => {});\ntest.skip(\"skip\", () => {});\ntest.todo(\"todo\");\ndescribe.skip(\"whole\", () => {\n  it(\"x\", () => {});\n});\ntest.fails(\"fails\", () => {\n  throw new Error(\"x\");\n});\n",
+  "exit": 0,
+  "report": "{\"numTotalTestSuites\":2,\"numPassedTestSuites\":2,\"numFailedTestSuites\":0,\"numPendingTestSuites\":0,\"numTotalTests\":5,\"numPassedTests\":2,\"numFailedTests\":0,\"numPendingTests\":2,\"numTodoTests\":1,\"startTime\":1798617956821,\"success\":true,\"testResults\":[{\"assertionResults\":[{\"ancestorTitles\":[],\"fullName\":\"ok\",\"status\":\"passed\",\"title\":\"ok\",\"duration\":1.5471190000000092,\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]},{\"ancestorTitles\":[],\"fullName\":\"skip\",\"status\":\"skipped\",\"title\":\"skip\",\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]},{\"ancestorTitles\":[],\"fullName\":\"todo\",\"status\":\"todo\",\"title\":\"todo\",\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]},{\"ancestorTitles\":[\"whole\"],\"fullName\":\"whole x\",\"status\":\"skipped\",\"title\":\"x\",\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]},{\"ancestorTitles\":[],\"fullName\":\"fails\",\"status\":\"passed\",\"title\":\"fails\",\"duration\":2.3500840000000096,\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]}],\"startTime\":1798617956976,\"endTime\":1798617956980.35,\"status\":\"passed\",\"message\":\"\",\"name\":\"/repo/it.test.ts\"}]}"
+ },
+ "only_skips": {
+  "source": "import { afterAll, beforeAll, beforeEach, describe, expect, it, test } from \"vitest\";\ntest.skip(\"skip\", () => {});\n",
+  "exit": 0,
+  "report": "{\"numTotalTestSuites\":1,\"numPassedTestSuites\":1,\"numFailedTestSuites\":0,\"numPendingTestSuites\":0,\"numTotalTests\":1,\"numPassedTests\":0,\"numFailedTests\":0,\"numPendingTests\":1,\"numTodoTests\":0,\"startTime\":1798617957311,\"success\":true,\"testResults\":[{\"assertionResults\":[{\"ancestorTitles\":[],\"fullName\":\"skip\",\"status\":\"skipped\",\"title\":\"skip\",\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]}],\"startTime\":1798617957311,\"endTime\":1798617957311,\"status\":\"passed\",\"message\":\"\",\"name\":\"/repo/it.test.ts\"}]}"
+ },
+ "before_all": {
+  "source": "import { afterAll, beforeAll, beforeEach, describe, expect, it, test } from \"vitest\";\ndescribe(\"d\", () => {\n  beforeAll(() => {\n    throw new Error(\"up\");\n  });\n  it(\"x\", () => {});\n});\ntest(\"ok\", () => {});\n",
+  "exit": 1,
+  "report": "{\"numTotalTestSuites\":2,\"numPassedTestSuites\":0,\"numFailedTestSuites\":2,\"numPendingTestSuites\":0,\"numTotalTests\":2,\"numPassedTests\":1,\"numFailedTests\":0,\"numPendingTests\":1,\"numTodoTests\":0,\"startTime\":1798617957705,\"success\":false,\"testResults\":[{\"assertionResults\":[{\"ancestorTitles\":[\"d\"],\"fullName\":\"d x\",\"status\":\"skipped\",\"title\":\"x\",\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]},{\"ancestorTitles\":[],\"fullName\":\"ok\",\"status\":\"passed\",\"title\":\"ok\",\"duration\":1.0907509999999974,\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]}],\"startTime\":1798617957834,\"endTime\":1798617957835.0908,\"status\":\"failed\",\"message\":\"\",\"name\":\"/repo/it.test.ts\"}]}"
+ },
+ "before_all_beside_a_failure": {
+  "source": "import { afterAll, beforeAll, beforeEach, describe, expect, it, test } from \"vitest\";\ndescribe(\"d\", () => {\n  beforeAll(() => {\n    throw new Error(\"up\");\n  });\n  it(\"x\", () => {});\n});\ntest(\"bad\", () => {\n  expect(1).toBe(2);\n});\n",
+  "exit": 1,
+  "report": "{\"numTotalTestSuites\":2,\"numPassedTestSuites\":0,\"numFailedTestSuites\":2,\"numPendingTestSuites\":0,\"numTotalTests\":2,\"numPassedTests\":0,\"numFailedTests\":1,\"numPendingTests\":1,\"numTodoTests\":0,\"startTime\":1798617958109,\"success\":false,\"testResults\":[{\"assertionResults\":[{\"ancestorTitles\":[\"d\"],\"fullName\":\"d x\",\"status\":\"skipped\",\"title\":\"x\",\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]},{\"ancestorTitles\":[],\"fullName\":\"bad\",\"status\":\"failed\",\"title\":\"bad\",\"duration\":6.344231999999991,\"failureMessages\":[\"AssertionError: expected 1 to be 2 // Object.is equality\"],\"meta\":{},\"tags\":[],\"benchmarks\":[]}],\"startTime\":1798617958244,\"endTime\":1798617958250.3442,\"status\":\"failed\",\"message\":\"\",\"name\":\"/repo/it.test.ts\"}]}"
+ },
+ "after_all_beside_a_failure": {
+  "source": "import { afterAll, beforeAll, beforeEach, describe, expect, it, test } from \"vitest\";\ndescribe(\"d\", () => {\n  afterAll(() => {\n    throw new Error(\"up\");\n  });\n  it(\"x\", () => {});\n});\ntest(\"bad\", () => {\n  expect(1).toBe(2);\n});\n",
+  "exit": 1,
+  "report": "{\"numTotalTestSuites\":2,\"numPassedTestSuites\":0,\"numFailedTestSuites\":2,\"numPendingTestSuites\":0,\"numTotalTests\":2,\"numPassedTests\":1,\"numFailedTests\":1,\"numPendingTests\":0,\"numTodoTests\":0,\"startTime\":1798617958543,\"success\":false,\"testResults\":[{\"assertionResults\":[{\"ancestorTitles\":[\"d\"],\"fullName\":\"d x\",\"status\":\"passed\",\"title\":\"x\",\"duration\":1.4415970000000016,\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]},{\"ancestorTitles\":[],\"fullName\":\"bad\",\"status\":\"failed\",\"title\":\"bad\",\"duration\":3.6583790000000107,\"failureMessages\":[\"AssertionError: expected 1 to be 2 // Object.is equality\"],\"meta\":{},\"tags\":[],\"benchmarks\":[]}],\"startTime\":1798617958674,\"endTime\":1798617958682.6584,\"status\":\"failed\",\"message\":\"\",\"name\":\"/repo/it.test.ts\"}]}"
+ },
+ "before_each": {
+  "source": "import { afterAll, beforeAll, beforeEach, describe, expect, it, test } from \"vitest\";\ndescribe(\"d\", () => {\n  beforeEach(() => {\n    throw new Error(\"up\");\n  });\n  it(\"x\", () => {});\n});\ntest(\"ok\", () => {});\n",
+  "exit": 1,
+  "report": "{\"numTotalTestSuites\":2,\"numPassedTestSuites\":0,\"numFailedTestSuites\":2,\"numPendingTestSuites\":0,\"numTotalTests\":2,\"numPassedTests\":1,\"numFailedTests\":1,\"numPendingTests\":0,\"numTodoTests\":0,\"startTime\":1798617958944,\"success\":false,\"testResults\":[{\"assertionResults\":[{\"ancestorTitles\":[\"d\"],\"fullName\":\"d x\",\"status\":\"failed\",\"title\":\"x\",\"duration\":3.243652999999995,\"failureMessages\":[\"Error: up\"],\"meta\":{},\"tags\":[],\"benchmarks\":[]},{\"ancestorTitles\":[],\"fullName\":\"ok\",\"status\":\"passed\",\"title\":\"ok\",\"duration\":0.49555200000000355,\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]}],\"startTime\":1798617959095,\"endTime\":1798617959098.4956,\"status\":\"failed\",\"message\":\"\",\"name\":\"/repo/it.test.ts\"}]}"
+ },
+ "import_error": {
+  "source": "import { afterAll, beforeAll, beforeEach, describe, expect, it, test } from \"vitest\";\nimport { x } from \"./nothing-here\";\ntest(\"a\", () => {\n  x();\n});\n",
+  "exit": 1,
+  "report": "{\"numTotalTestSuites\":1,\"numPassedTestSuites\":0,\"numFailedTestSuites\":1,\"numPendingTestSuites\":0,\"numTotalTests\":0,\"numPassedTests\":0,\"numFailedTests\":0,\"numPendingTests\":0,\"numTodoTests\":0,\"startTime\":1798617959385,\"success\":false,\"testResults\":[{\"assertionResults\":[],\"startTime\":1798617959385,\"endTime\":1798617959385,\"status\":\"failed\",\"message\":\"Cannot find module './nothing-here' imported from /repo/it.test.ts\",\"name\":\"/repo/it.test.ts\"}]}"
+ },
+ "syntax_error": {
+  "source": "import { afterAll, beforeAll, beforeEach, describe, expect, it, test } from \"vitest\";\ntest(\"a\", () => {\n",
+  "exit": 1,
+  "report": "{\"numTotalTestSuites\":1,\"numPassedTestSuites\":0,\"numFailedTestSuites\":1,\"numPendingTestSuites\":0,\"numTotalTests\":0,\"numPassedTests\":0,\"numFailedTests\":0,\"numPendingTests\":0,\"numTodoTests\":0,\"startTime\":1798617959787,\"success\":false,\"testResults\":[{\"assertionResults\":[],\"startTime\":1798617959787,\"endTime\":1798617959787,\"status\":\"failed\",\"message\":\"Transform failed with 1 error:\",\"name\":\"/repo/it.test.ts\"}]}"
+ },
+ "error_in_describe": {
+  "source": "import { afterAll, beforeAll, beforeEach, describe, expect, it, test } from \"vitest\";\ntest(\"a\", () => {});\ndescribe(\"d\", () => {\n  throw new Error(\"up\");\n});\n",
+  "exit": 1,
+  "report": "{\"numTotalTestSuites\":1,\"numPassedTestSuites\":0,\"numFailedTestSuites\":1,\"numPendingTestSuites\":0,\"numTotalTests\":0,\"numPassedTests\":0,\"numFailedTests\":0,\"numPendingTests\":0,\"numTodoTests\":0,\"startTime\":1798617960179,\"success\":false,\"testResults\":[{\"assertionResults\":[],\"startTime\":1798617960179,\"endTime\":1798617960179,\"status\":\"failed\",\"message\":\"up\",\"name\":\"/repo/it.test.ts\"}]}"
+ },
+ "no_tests": {
+  "source": "import { afterAll, beforeAll, beforeEach, describe, expect, it, test } from \"vitest\";\nexport const x = 1;\n",
+  "exit": 1,
+  "report": "{\"numTotalTestSuites\":1,\"numPassedTestSuites\":0,\"numFailedTestSuites\":1,\"numPendingTestSuites\":0,\"numTotalTests\":0,\"numPassedTests\":0,\"numFailedTests\":0,\"numPendingTests\":0,\"numTodoTests\":0,\"startTime\":1798617960572,\"success\":false,\"testResults\":[{\"assertionResults\":[],\"startTime\":1798617960572,\"endTime\":1798617960572,\"status\":\"failed\",\"message\":\"No test suite found in file /repo/it.test.ts\",\"name\":\"/repo/it.test.ts\"}]}"
+ },
+ "empty_describe": {
+  "source": "import { afterAll, beforeAll, beforeEach, describe, expect, it, test } from \"vitest\";\ndescribe(\"d\", () => {});\n",
+  "exit": 1,
+  "report": "{\"numTotalTestSuites\":2,\"numPassedTestSuites\":0,\"numFailedTestSuites\":2,\"numPendingTestSuites\":0,\"numTotalTests\":0,\"numPassedTests\":0,\"numFailedTests\":0,\"numPendingTests\":0,\"numTodoTests\":0,\"startTime\":1798617960977,\"success\":false,\"testResults\":[{\"assertionResults\":[],\"startTime\":1798617960977,\"endTime\":1798617960977,\"status\":\"failed\",\"message\":\"No test found in suite it.test.ts\",\"name\":\"/repo/it.test.ts\"}]}"
+ },
+ "unhandled_error": {
+  "source": "import { afterAll, beforeAll, beforeEach, describe, expect, it, test } from \"vitest\";\ntest(\"a\", async () => {\n  Promise.reject(new Error(\"late\"));\n  await new Promise((done) => setTimeout(done, 50));\n});\n",
+  "exit": 1,
+  "report": "{\"numTotalTestSuites\":1,\"numPassedTestSuites\":1,\"numFailedTestSuites\":0,\"numPendingTestSuites\":0,\"numTotalTests\":1,\"numPassedTests\":1,\"numFailedTests\":0,\"numPendingTests\":0,\"numTodoTests\":0,\"startTime\":1798617961361,\"success\":true,\"testResults\":[{\"assertionResults\":[{\"ancestorTitles\":[],\"fullName\":\"a\",\"status\":\"passed\",\"title\":\"a\",\"duration\":51.535470000000004,\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]}],\"startTime\":1798617961516,\"endTime\":1798617961567.5354,\"status\":\"passed\",\"message\":\"\",\"name\":\"/repo/it.test.ts\"}]}"
+ },
+ "crash": {
+  "source": "import { afterAll, beforeAll, beforeEach, describe, expect, it, test } from \"vitest\";\ntest(\"a\", () => {});\ntest(\"b\", () => {\n  process.kill(process.pid, \"SIGKILL\");\n});\n",
+  "exit": 1,
+  "report": "{\"numTotalTestSuites\":1,\"numPassedTestSuites\":0,\"numFailedTestSuites\":1,\"numPendingTestSuites\":0,\"numTotalTests\":2,\"numPassedTests\":0,\"numFailedTests\":0,\"numPendingTests\":0,\"numTodoTests\":0,\"startTime\":1798617961883,\"success\":false,\"testResults\":[{\"assertionResults\":[{\"ancestorTitles\":[],\"fullName\":\"a\",\"status\":\"pending\",\"title\":\"a\",\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]},{\"ancestorTitles\":[],\"fullName\":\"b\",\"status\":\"pending\",\"title\":\"b\",\"failureMessages\":[],\"meta\":{},\"tags\":[],\"benchmarks\":[]}],\"startTime\":1798617961883,\"endTime\":1798617961883,\"status\":\"failed\",\"message\":\"\",\"name\":\"/repo/it.test.ts\"}]}"
+ }
+}

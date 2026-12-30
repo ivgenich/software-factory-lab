@@ -204,7 +204,7 @@ def run_in(
 def run_module(
     copy: Path | None, module: str, repo: Path, target: dict[str, Any], timeout: float, quiet: bool
 ) -> dict[str, Any]:
-    if target.get("test_format") == "jest":
+    if jest.used(target):
         found, output = jest.run(
             module,
             repo,
@@ -213,7 +213,7 @@ def run_module(
             lambda name: read_report(name, repo, copy),
         )
         result = jest.as_run(found)
-        found.pop("tests", None)
+        found = {key: value for key, value in found.items() if key not in ("tests", "groups")}
         if not quiet:
             show(output[-TAIL:], f"--- {module}: {found}")
         return result
@@ -304,9 +304,11 @@ def verify(patch: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
     for module in edited:
         gone, skipped = evidence.lost(module, old[module], after[module])
         report["skipped_now"] += skipped
-        # Jest runs "adds" of the text as "calc adds": such a test is on the list already.
+        # Jest runs "adds" of the text as "calc adds", pytest test_adds as test_adds[1]: they are on the list already.
         listed = tuple(f" {name.partition(': ')[2]}" for name in report["removed_tests"])
-        report["removed_tests"] += [name for name in gone if not name.endswith(listed)]
+        report["removed_tests"] += [
+            n for n in gone if not n.endswith(listed) and not n.partition("[")[0].endswith(listed)
+        ]
     for command, passed, output in run_checks(repo, target):
         show(output[-TAIL:], f"--- {command}: {'pass' if passed else 'fail'}")
         ended = {"ended": False} if not passed and NOT_RUN.fullmatch(output) else {}
@@ -340,7 +342,7 @@ def run_suite(modules: list[str], repo: Path, target: dict[str, Any], seconds: f
 def suite_modules(repo: Path, target: dict[str, Any], *listing: str) -> list[str]:
     """The test modules in what git lists. The command for unittest gets only a file's name, so each name runs once."""
     found = [name for name in git(*listing, "-z", cwd=repo).split("\0") if gate.matches(name, target["test_paths"])]
-    return found if target.get("test_format") == "jest" else list({Path(name).name: name for name in found}.values())
+    return found if jest.used(target) else list({Path(name).name: name for name in found}.values())
 
 
 def both_suites(repo: Path, target: dict[str, Any], seconds: float) -> dict[str, Any]:
