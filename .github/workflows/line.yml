@@ -1,6 +1,6 @@
 # From an issue to the preview: every station that only reads. It cannot write to any repository.
 # factory.yml calls it for a public target. A private target calls it from a workflow of its own, so that its code, its logs
-# and its artifacts stay there: see "A private target" in the README.
+# and its artifacts stay there: see "A private target" in docs/install.md.
 name: Line
 
 on:
