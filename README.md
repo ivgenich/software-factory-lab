@@ -63,22 +63,24 @@ All of it on the owner's own repository, with small samples. [All results](docs/
 
 ## Quick start
 
-1. Fork this repository and turn on Actions in the fork.
-2. Describe your repository in `targets/NAME.json` and `targets/NAME.md`, and put NAME in the workflows.
-3. Start `Check target` from the Actions tab. It uses no AI and names what does not work.
-4. Add the secret `ANTHROPIC_API_KEY`, and set a spend limit on that key.
-5. Start `Factory` with an issue number and `dry_run` on, which is the default. It writes nothing to your repository.
+1. Add [one workflow file](docs/install.md#a-first-run-that-ends-at-a-preview) to your repository.
+2. Start it from the Actions tab. It works out how your project is installed and tested, tries that, and puts the settings on a branch
+   for you to read and merge. No AI and no key.
+3. Add the secret `ANTHROPIC_API_KEY`, and set a spend limit on that key.
+4. Start it with an issue number. You see the pull request it would open; nothing is written to your repository.
 
-The [install guide](docs/install.md) has the details, what your repository needs, private repositories, and Jest, Vitest and pytest.
+To let it open pull requests, fork this repository and give it a GitHub App.
+
+The [install guide](docs/install.md) has the details, what your repository needs, and the settings for unittest, pytest, Jest and Vitest.
 
 ## Limits
 
 - Read the whole change and its tests before you approve. An issue is text from anyone and can mislead an agent, a test can prove
   little, and a test written to deceive can forge its own result. [SECURITY.md](SECURITY.md) says what is protected and what is not.
-- These parts are covered by this repository's tests but **have not run on GitHub end to end yet**: the approval code, the five
-  outcomes, `record.json`, "Re-run failed jobs" with the new checks, and the reviewer beside `verify`.
+- These parts are covered by this repository's tests but **have not run on GitHub end to end yet**: the approval code, the outcomes
+  other than `CHECKS_PASSED`, and "Re-run failed jobs" with the new checks.
 - pytest and Vitest were tested with recorded reports and tried in the jail. No real target uses them yet.
-- For a private repository a run ends at the preview. It opens no pull request.
+- Without a fork a run ends at the preview. It opens no pull request, so for a private repository none does.
 - The budget is Claude Code's own estimate, so a bill can go a little past it. With less than about $3 the reviewer can run out.
 
 ## Folders and tests

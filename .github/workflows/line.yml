@@ -1,6 +1,6 @@
 # From an issue to the preview: every station that only reads. It cannot write to any repository.
-# factory.yml calls it for a public target. A private target calls it from a workflow of its own, so that its code, its logs
-# and its artifacts stay there: see "A private target" in docs/install.md.
+# factory.yml calls it in a fork, for a public target. Any other target calls it from a workflow of its own, so that its
+# code, its logs and its artifacts stay there: see docs/install.md.
 name: Line
 
 on:
@@ -389,7 +389,7 @@ jobs:
         if: ${{ needs.check.result == 'success' }}
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          # Only a real run of factory.yml has a publish job that reads the code. A private target ends here.
+          # Only a real run of factory.yml has a publish job that reads the code. A target that runs the line itself ends here.
           ASK: ${{ !inputs.dry_run && !inputs.own_settings && '--ask' || '' }}
         run: PYTHONPATH=factory python3 -m factory.publish --target "$TARGET" --run run --repo target --run-url "$RUN_URL" --dry-run $ASK
       # Nothing reads the record to decide anything. When it fails, the run's page says so and all else goes on.

@@ -28,6 +28,11 @@ HIDDEN = re.compile(
     f"|(?<![{_JOINED}\ufe0f])[\u200c\u200d]|[\u200c\u200d](?![{_JOINED}])"
     f"|(?<![{_SYMBOL}])(?:(?<![#*0-9])[\ufe0e\ufe0f]|[\ufe0e\ufe0f](?!\u20e3))"
 )
+# What the target's own code must not see. It cannot write GitHub's files for later steps, and the other names are ours:
+# a target can use them for something else, and with our PYTHONPATH it could load our modules in place of its own.
+STEP_FILES = ("GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STATE", "GITHUB_STEP_SUMMARY")
+OURS = ("TARGET", "TARGET_DIR", "ROLE", "PROMPT", "MODEL", "EFFORT", "BUDGET_USD", "MAX_TURNS")
+OURS += ("FACTORY_JAIL", "CLAUDE_CODE_VERSION", "PYTHONPATH")
 SETTINGS: dict[str, type] = {
     "repo": str,
     "owner": str,
@@ -48,6 +53,11 @@ SETTINGS: dict[str, type] = {
 }
 NODE = {name: {"node": str, "review_test_name": str, "code_suffixes": list} for name in ("jest", "vitest")}
 MORE: dict[str, dict[str, type]] = {"unittest": {}, "pytest": {"review_test_name": str}, **NODE}  # by "test_format"
+
+
+def target_env(also: tuple[str, ...] = STEP_FILES) -> dict[str, str]:
+    """The environment for a command of the target."""
+    return {key: value for key, value in os.environ.items() if key not in (*OURS, *also)}
 
 
 def visible(text: str) -> str:
@@ -128,7 +138,10 @@ def settings_dir() -> Path:
 def load_target(name: str) -> dict[str, Any]:
     if not name.replace("-", "").replace("_", "").isalnum():
         raise ValueError(f"bad target name: {name!r}")
-    target = json.loads((settings_dir() / f"{name}.json").read_text("utf-8"))
+    file = settings_dir() / f"{name}.json"
+    if not file.is_file():
+        stop(f"There are no settings for {name}: {file.parent.name}/{name}.json does not exist.")
+    target = json.loads(file.read_text("utf-8"))
     found = wrong_settings(target)
     if not (settings_dir() / f"{name}.md").exists():
         found.append(f"{name}.md, the notes for the agents, does not exist")

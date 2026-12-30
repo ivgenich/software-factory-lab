@@ -1,15 +1,15 @@
 # One issue in, one draft pull request or one comment out. Started by hand or by watch.yml.
 # Only the last job can write to the target repository, and it runs no code the agent wrote.
 name: Factory
-run-name: "Factory: ${{ inputs.target }} issue ${{ inputs.issue }}${{ inputs.dry_run && ' (dry run)' || '' }}"
+run-name: "Factory: ${{ inputs.target || vars.FACTORY_TARGET || (github.repository == 'ivgenich/software-factory-lab' && 'coach-mcp-for-garmin' || 'no-target-given') }} issue ${{ inputs.issue }}${{ inputs.dry_run && ' (dry run)' || '' }}"
 
 on:
   workflow_dispatch:
     inputs:
       target:
-        description: Target repository (a file in targets/)
-        type: choice
-        options: [coach-mcp-for-garmin]
+        description: "Its name in targets/, without .json. Empty: the repository variable FACTORY_TARGET"
+        type: string
+        default: ""
       issue:
         description: Issue number in the target repository
         required: true
@@ -26,11 +26,11 @@ on:
 permissions: {}
 
 concurrency:
-  group: factory-${{ inputs.target }}-${{ inputs.issue }}
+  group: factory-${{ inputs.target || vars.FACTORY_TARGET || (github.repository == 'ivgenich/software-factory-lab' && 'coach-mcp-for-garmin' || 'no-target-given') }}-${{ inputs.issue }}
   cancel-in-progress: false
 
 env:
-  TARGET: ${{ inputs.target }}
+  TARGET: ${{ inputs.target || vars.FACTORY_TARGET || (github.repository == 'ivgenich/software-factory-lab' && 'coach-mcp-for-garmin' || 'no-target-given') }}
   PYTHONDONTWRITEBYTECODE: "1"
 
 defaults:
@@ -45,7 +45,7 @@ jobs:
       contents: read
       issues: read
     with:
-      target: ${{ inputs.target }}
+      target: ${{ inputs.target || vars.FACTORY_TARGET || (github.repository == 'ivgenich/software-factory-lab' && 'coach-mcp-for-garmin' || 'no-target-given') }}
       # A number typed into the form arrives as text, and a called workflow that wants a number then never starts.
       issue: ${{ fromJSON(inputs.issue) }}
       dry_run: ${{ inputs.dry_run }}

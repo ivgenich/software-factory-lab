@@ -51,8 +51,14 @@ edit=()
 if [ "$edits" = yes ]; then edit=(--allowedTools "Edit(/$root/**)"); fi
 # --bare: no hooks, plugins, MCP servers or CLAUDE.md from the checkout. Its rules come in through $rules instead.
 # --setting-sources user: the checkout's own .claude/settings.json is not read either.
+# The names in STEP_FILES and OURS of factory/common.py: the agent runs the target's tests, and they must not see these.
+hide=()
+for name in GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY \
+	TARGET TARGET_DIR ROLE PROMPT MODEL EFFORT BUDGET_USD MAX_TURNS FACTORY_JAIL CLAUDE_CODE_VERSION PYTHONPATH; do
+	hide+=(-u "$name")
+done
 code=0
-claude --bare -p \
+env "${hide[@]}" claude --bare -p \
 	--setting-sources user --settings "$here/settings.json" --strict-mcp-config \
 	--tools "$tools" "${edit[@]}" \
 	--permission-mode dontAsk --permission-prompts none \

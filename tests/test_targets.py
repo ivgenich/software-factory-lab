@@ -41,7 +41,7 @@ class Settings(unittest.TestCase):
         self.assertEqual(set(template), set(common.SETTINGS))
 
     def test_mistakes_are_named_before_a_run_costs_money(self) -> None:
-        good = common.load_target(TARGETS[0])
+        good = common.load_target("coach-mcp-for-garmin")
         for change, word in (
             ({"max_files": None}, "max_files"),
             ({"repo": "x"}, "OWNER/NAME"),
@@ -71,10 +71,15 @@ class Settings(unittest.TestCase):
                     self.assertTrue(gate.matches(path, template))
         self.assertFalse(gate.matches("src/package.py", template))
 
-    def test_the_workflows_offer_every_target(self) -> None:
-        for name in ("factory.yml", "try-notes.yml", "check-target.yml"):
-            listed = re.findall(r"options: \[(.+)\]", (FLOWS / name).read_text())
-            self.assertEqual(sorted(listed[0].split(", ")), TARGETS, name)
+    def test_a_fork_never_falls_back_to_our_target(self) -> None:
+        ours = "github.repository == 'ivgenich/software-factory-lab' && 'coach-mcp-for-garmin' || 'no-target-given'"
+        for name, times in (("factory.yml", 4), ("check-target.yml", 2), ("watch.yml", 1)):
+            text = (FLOWS / name).read_text()
+            with self.subTest(name):
+                self.assertEqual(text.count(f"vars.FACTORY_TARGET || ({ours})"), times)
+                self.assertEqual(text.count("coach-mcp-for-garmin"), times)
+        with self.assertRaisesRegex(SystemExit, "no-target-given.json does not exist"):
+            common.load_target("no-target-given")
 
     def test_numbers_from_the_form_reach_the_line_as_numbers(self) -> None:
         # The form gives text. GitHub then never starts the called workflow, and says nothing.
@@ -86,6 +91,42 @@ class Settings(unittest.TestCase):
     def test_one_version_of_claude_code(self) -> None:
         found = {v for p in FLOWS.glob("*.yml") for v in re.findall(r'CLAUDE_CODE_VERSION: "(.+)"', p.read_text())}
         self.assertEqual(len(found), 1, found)
+
+
+class Environment(Repo):
+    """The target's own code sees what it sees in its own workflows, and none of our variables."""
+
+    names = (*common.OURS, *common.STEP_FILES)
+
+    def test_a_command_of_the_target_does_not_see_our_variables(self) -> None:
+        ours = {name: "0" for name in self.names} | {"GITHUB_ACTIONS": "true"}
+        with mock.patch.dict("os.environ", ours):
+            passed, said = verify.run(["env"], self.repo)
+        seen = {row.partition("=")[0] for row in said.splitlines()}
+        self.assertTrue(passed)
+        self.assertEqual(seen & set(self.names), set())
+        self.assertLessEqual({"PATH", "GITHUB_ACTIONS"}, seen)
+
+    def test_setup_does_not_either(self) -> None:
+        found = self.tmp / "found"
+        for more, hidden in ((["--python", sys.executable], self.names), ([], common.OURS)):
+            argv = ["x", "--target", "x", "--repo", str(self.repo), *more]
+            with (
+                mock.patch.object(sys, "argv", argv),
+                mock.patch.object(setup_target, "shut_in", side_effect=lambda command, *_: command),
+                mock.patch.object(setup_target, "load_target", return_value={"setup": [["sh", "-c", f"env >{found}"]]}),
+                mock.patch.dict("os.environ", {name: str(self.tmp / "step") for name in self.names}),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                setup_target.main()
+            seen = {row.partition("=")[0] for row in found.read_text().splitlines()}
+            self.assertEqual(seen & set(hidden), set())
+
+    def test_the_agent_hides_the_same_names(self) -> None:
+        text = (common.ROOT / "agent/run.sh").read_text()
+        listed = re.findall(r"for name in ([A-Z_\s\\]+); do", text)
+        self.assertEqual(set(listed[0].replace("\\", " ").split()), set(self.names))
+        self.assertIn('\nenv "${hide[@]}" claude ', text)
 
 
 class Calls(unittest.TestCase):

@@ -27,5 +27,6 @@ jobs:
           persist-credentials: false
       - env:
           GITHUB_TOKEN: ${{ github.token }}
+          TARGET: ${{ vars.FACTORY_TARGET || (github.repository == 'ivgenich/software-factory-lab' && 'coach-mcp-for-garmin' || 'no-target-given') }}
           START: ${{ github.event_name == 'schedule' && '--start' || '' }}
-        run: python3 -B -m factory.watch --target coach-mcp-for-garmin $START
+        run: python3 -B -m factory.watch --target "$TARGET" $START

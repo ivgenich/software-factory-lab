@@ -124,13 +124,11 @@ The files `*_experiment.py`, `experiment.py` and `planner.py` in `factory/` are 
 As of 30 December 2026. This repository's tests cover these parts, but no whole run on GitHub has used them:
 
 - the approval code;
-- the five outcomes;
-- `record.json`;
-- "Re-run failed jobs" together with the check that every verdict is about the same patch;
-- the reviewer beside `verify`.
+- the outcomes other than `CHECKS_PASSED`;
+- "Re-run failed jobs" together with the check that every verdict is about the same patch.
 
-The last [whole run](https://github.com/ivgenich/software-factory-lab/actions/runs/52694578256) was a dry run on the version before
-them. The same holds for other parts that came after it, such as the free check before the agents start, the throwaway copy for the
-tests and the comparison of the whole suite. `Check target` by itself has run on GitHub since then.
+A [whole run](https://github.com/ivgenich/software-factory-lab/actions/runs/52742134989) of the short install, on an issue of this
+repository, used the rest: the free check, the throwaway copy, the reviewer beside `verify`, the whole suite and `record.json`. It cost
+$0.73 and ended at the preview. A push to a branch started it, not the form.
 
 pytest and Vitest were tested with recorded reports and tried in the jail. No real target uses them.

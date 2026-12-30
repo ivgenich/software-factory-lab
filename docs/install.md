@@ -1,13 +1,13 @@
 # Try it on your own repository
 
-In this order: check that it fits, do a dry run that writes nothing, and only then let it open pull requests.
+Two ways, and the first is the short one. It needs one file in your repository, ends at a preview and never opens a pull request.
+[A fork](#let-it-open-pull-requests) can open them.
 
 - [What your repository needs](#what-your-repository-needs)
-- [A first run that writes nothing](#a-first-run-that-writes-nothing)
+- [A first run that ends at a preview](#a-first-run-that-ends-at-a-preview)
 - [Let it open pull requests](#let-it-open-pull-requests)
 - [When something goes wrong](#when-something-goes-wrong)
-- [Another kind of target](#another-kind-of-target): a fixed branch, Jest, Vitest, pytest, a build step, time limits
-- [A private target](#a-private-target)
+- [The settings](#the-settings): a fixed branch, Jest, Vitest, pytest, a build step, time limits
 - [Start by label, and again after an answer](#start-by-label-and-again-after-an-answer)
 
 Read [SECURITY.md](../SECURITY.md) before you let it open pull requests or start by label. Some parts have
@@ -15,36 +15,73 @@ Read [SECURITY.md](../SECURITY.md) before you let it open pull requests or start
 
 ## What your repository needs
 
-- **It is public**, when it runs from your fork. The `intake` job reads it without a key of yours, and the logs of a run, with the
-  whole change in them, are as public as the fork. [A private one](#a-private-target) runs the same jobs in its own Actions.
-- **It belongs to the account that owns the fork**, if runs should open pull requests: the publish job asks for its token there.
-- **Python 3.12 or later, with tests that print what `unittest` prints**, or
-  [pytest, or Node.js with Jest or Vitest](#another-kind-of-target). The proof reads that output.
-- **A file of rules for agents**, `AGENTS.md` or another name. It can be short.
-- **Tests that work without a network.** The proof and the checks run shut in.
+- **Tests that work without a network**, in Python 3.12 or later with pytest or unittest, or in Node.js with Jest or Vitest.
+- **Text that tells the agents your rules**: `AGENTS.md` or `CLAUDE.md`. Without one they get `CONTRIBUTING.md` or the README.
 
-## A first run that writes nothing
+It can be public or private. The logs, the preview and the artifacts of a run, with the whole change in them, are as public as the
+repository it runs in.
 
-The settings that come with this repository are for one target, `coach-mcp-for-garmin`. To use yours:
+## A first run that ends at a preview
 
-1. **Fork this repository** and turn on Actions in the fork (its Actions tab asks).
-2. **Describe your repository.** Copy [`docs/target-template.json`](target-template.json) to `targets/NAME.json` and fill it in: how
-   to install what the tests need, how to run one test module (`{name}` is its file name), the checks every change has to pass, and
-   the files no change may touch. Write `targets/NAME.md`: a few lines for the agents on where tests go and how to run them.
-   Leave the two `coach-mcp-for-garmin` files: this repository's own tests use them.
-3. **Put NAME in the workflows**: `options` in `factory.yml`, `try-notes.yml` and `check-target.yml`, the default in
-   `check-target.yml`, and `--target` in `watch.yml`.
-4. **Start `Check target`** from the Actions tab. It uses no AI and no key. It installs your repository, runs one test module and all
-   checks on your own code, and names what does not work. "Ready for a dry run" is about step 6, not about opening pull requests.
-5. **Add the secret `ANTHROPIC_API_KEY`** (Settings, Secrets and variables, Actions), and set a spend limit on that key in the
+1. **Add this file** to your repository's default branch as `.github/workflows/software-factory.yml`. COMMIT, in two places, is the
+   full hash of [a commit of this repository](https://github.com/ivgenich/software-factory-lab/commits/main) that you have read.
+
+```yaml
+name: Software factory
+on:
+  workflow_dispatch:
+    inputs:
+      issue: {type: number, default: 0}
+      budget_usd: {type: number, default: 3}
+permissions: {}
+jobs:
+  start: # free: writes the settings, or checks the ones that are there
+    if: ${{ inputs.issue == 0 }}
+    uses: ivgenich/software-factory-lab/.github/workflows/start.yml@COMMIT
+    permissions: {contents: write} # for the branch with the settings; the job that checks them can only read
+  line:
+    if: ${{ inputs.issue != 0 }}
+    uses: ivgenich/software-factory-lab/.github/workflows/line.yml@COMMIT
+    permissions: {contents: read, issues: read}
+    with:
+      target: project
+      own_settings: true
+      issue: ${{ fromJSON(inputs.issue) }} # the form gives text, and line.yml wants a number
+      budget_usd: ${{ fromJSON(inputs.budget_usd) }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+2. **Start it** from the Actions tab and leave the issue at 0. It uses no AI and no key. It works out how your repository is installed,
+   tested and checked, puts that in `.factory/project.json` and `.factory/project.md` on a new branch `factory-settings`, and tries
+   it: one test module and all of the checks, on your own code. The job `settings` says what it found and what to look at.
+3. **Read the two files and merge them.** The run's page has the link. When the check failed, its message names what does not work:
+   repair that on the branch, choose the branch under "Run workflow" and start again. [The settings](#the-settings) has every key.
+4. **Add the secret `ANTHROPIC_API_KEY`** (Settings, Secrets and variables, Actions), and set a spend limit on that key in the
    Claude Console.
-6. **Start `Factory`** with an issue number of your repository and `dry_run` on, which is the default. `budget_usd` is the most the
-   agents may spend together, by Claude Code's own estimate. Nothing is written to your repository: the pull request it would open
-   is on the run's page.
+5. **Start it with the number of an issue.** `budget_usd` is the most the agents may spend together, by Claude Code's own estimate. The
+   pull request it would open is on the run's page. Nothing is written to your repository.
 
-A mistake in the settings stops a run before it costs money.
+What it guesses comes from lockfiles, `pyproject.toml`, `package.json` and the linters that your workflows run. It is a guess, so read
+`setup`, `checks` and `forbidden_paths`. A mistake in the settings stops a run before it costs money. No change may touch `.factory/` or
+`.github/`.
 
 ## Let it open pull requests
+
+This runs in a fork of this repository, for a **public** target that belongs to the account that owns the fork.
+
+**The fork**
+
+1. Fork this repository and turn on Actions in the fork (its Actions tab asks).
+2. Put the settings in `targets/NAME.json` and `targets/NAME.md`. When you have the two files in `.factory/`, copy them. Otherwise, in a
+   clone of the fork and with Python 3.12 or later, `python3 -m factory.new_target --repo PATH-TO-YOUR-CHECKOUT` writes them.
+   Leave the two `coach-mcp-for-garmin` files: this repository's own tests use them.
+3. Set the repository variable `FACTORY_TARGET` to NAME (Settings, Secrets and variables, Actions, Variables), or type NAME in the
+   form each time. No workflow has to be changed.
+4. Start `Check target`. It is free, like the check above.
+5. Add the secret `ANTHROPIC_API_KEY`, and start `Factory` with an issue number and `dry_run` on, which is the default.
+
+**The right to write**
 
 1. Make a [GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) with
    read and write access to contents, issues and pull requests, without a webhook, and install it on the target repository only. Its
@@ -87,9 +124,10 @@ The run's page says what happened. Nothing below writes to the target by itself.
 What one run cost is in its pull request or comment. It says "at least" when one agent gave no cost. For all runs together, look in
 the Claude Console.
 
-## Another kind of target
+## The settings
 
-These keys go in the target's `.json`.
+[`target-template.json`](target-template.json) has every key a target must have. These are the ones that depend on the project, and
+`new_target` fills in most of them.
 
 **Branch and languages**
 
@@ -123,44 +161,6 @@ tried in the jail, and no real target uses them yet.
   NEEDS_REVIEW. It stops nothing.
 - `triage_setup: false` starts triage without the target's `setup`. That saves its time in each run, but triage can then only read the
   code and not try it. [Experiment 3](../experiments/003/README.md) measured triage with the setup.
-
-## A private target
-
-The logs, the preview and the artifacts of a run are as public as the repository it runs in. A private repository therefore runs the
-same jobs in its own Actions, so that they stay there. It needs its settings in `.factory/NAME.json` and `.factory/NAME.md` on its
-base branch, its own secret `ANTHROPIC_API_KEY`, and this workflow:
-
-```yaml
-name: Software factory
-on:
-  workflow_dispatch:
-    inputs:
-      issue: {type: number, default: 0}
-      budget_usd: {type: number, default: 3}
-permissions: {}
-jobs:
-  check: # free: do the settings, the setup and the checks work on the code as it is?
-    if: ${{ inputs.issue == 0 }}
-    uses: ivgenich/software-factory-lab/.github/workflows/check-target.yml@COMMIT
-    permissions: {contents: read}
-    with: {target: NAME, own_settings: true}
-  line:
-    if: ${{ inputs.issue != 0 }}
-    uses: ivgenich/software-factory-lab/.github/workflows/line.yml@COMMIT
-    permissions: {contents: read, issues: read}
-    with:
-      target: NAME
-      own_settings: true
-      issue: ${{ fromJSON(inputs.issue) }} # the form gives text, and line.yml wants a number
-      budget_usd: ${{ fromJSON(inputs.budget_usd) }}
-    secrets:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-```
-
-COMMIT is the full hash of a commit of this repository that you have read. Start the workflow without an issue number first: that
-only checks the settings and spends nothing on AI.
-
-**A run ends at the preview.** It shows the pull request and opens none. No change may touch `.factory/` or `.github/`.
 
 ## Start by label, and again after an answer
 

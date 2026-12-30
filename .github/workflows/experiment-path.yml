@@ -1,0 +1,552 @@
+# The whole way of a change on past bugs with vague issues: coder, checks, reviewer, its tests, repair. No key to any target
+# repository, and nothing is published. What the agents wrote runs only in the jobs without the model's key.
+name: Path experiment
+run-name: "Path experiment ${{ inputs.experiment }}${{ inputs.paid && '' || ' (only the free check)' }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      experiment:
+        description: Folder in experiments/
+        type: choice
+        options: ["010"]
+      paid:
+        description: Start the agents after the free check of the cases
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: experiment
+  cancel-in-progress: false
+
+env:
+  EXPERIMENT: ${{ inputs.experiment }}
+  ROUND: first
+  PYTHONDONTWRITEBYTECODE: "1"
+  FACTORY_JAIL: "0" # as in the earlier experiments; these jobs hold no secret
+  CLAUDE_CODE_VERSION: "2.1.352"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      parallel: ${{ steps.plan.outputs.parallel }}
+      repo: ${{ steps.plan.outputs.repo }}
+      target: ${{ steps.plan.outputs.target }}
+      coder: ${{ steps.plan.outputs.coder }}
+      reviewer: ${{ steps.plan.outputs.reviewer }}
+      repair: ${{ steps.plan.outputs.repair }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: python3 -m factory.path_experiment matrix --experiment "$EXPERIMENT"
+
+  # Free: every hidden test fails before the real fix, and everything passes after it. Otherwise no agent starts.
+  cases:
+    needs: [plan]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: cases ${{ matrix.run.case }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ needs.plan.outputs.target }}
+      CASE: ${{ matrix.run.case }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: factory
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.plan.outputs.repo }}
+          ref: ${{ matrix.run.before }}
+          path: target
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.plan.outputs.repo }}
+          ref: ${{ matrix.run.fix }}
+          path: fix
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.run.python }}
+      - name: What the target's checks need
+        run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
+      - name: Is the case usable?
+        run: PYTHONPATH=factory python -m factory.path_experiment check --experiment "$EXPERIMENT" --case "$CASE" --repo target --fix fix
+
+  coder:
+    needs: [plan, cases]
+    if: ${{ !cancelled() && inputs.paid && needs.cases.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.parallel) }}
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: coder ${{ matrix.run.case }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    env:
+      TARGET: ${{ needs.plan.outputs.target }}
+      CASE: ${{ matrix.run.case }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: factory
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.plan.outputs.repo }}
+          ref: ${{ matrix.run.before }}
+          path: target
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.run.python }}
+      - name: What the target's checks need
+        run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
+      - name: Claude Code, and the sandbox its commands run in
+        run: |
+          npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          cp -a target/.git git-before
+      - name: Is there budget left?
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: PYTHONPATH=factory python3 -m factory.experiment room --experiment "$EXPERIMENT" --round "$ROUND"
+      # Afterwards nothing on this machine holds the hidden tests.
+      - name: The issue
+        run: |
+          PYTHONPATH=factory python3 -m factory.experiment task --experiment "$EXPERIMENT" --case "$CASE" --out task.md
+          rm -rf factory/experiments factory/.git
+      - id: agent
+        name: The coder
+        timeout-minutes: 45
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PROMPT: coder
+          BUDGET_USD: ${{ needs.plan.outputs.coder }}
+        run: factory/agent/run.sh "$TARGET" target task.md answer.json
+      - name: Its change
+        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        run: PYTHONPATH=factory python3 -m factory.collect --repo target --git-dir git-before --answer answer.json --out build
+      - id: cost
+        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        run: echo "usd=$(jq -r '.cost_usd // "unknown"' build/cost.json || echo unknown)" >>"$GITHUB_OUTPUT"
+      # The name carries the cost: the next agents read it to know what is left.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        with:
+          name: cost-coder-${{ matrix.run.case }}-${{ steps.cost.outputs.usd || 'unknown' }}
+          path: task.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        with:
+          name: coder-${{ matrix.run.case }}
+          path: build
+
+  # Is it right, and would the line let it through?
+  grade-coder:
+    needs: [plan, cases, coder]
+    if: ${{ !cancelled() && inputs.paid && needs.cases.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: grade-coder ${{ matrix.run.case }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ needs.plan.outputs.target }}
+      CASE: ${{ matrix.run.case }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coder-${{ matrix.run.case }}
+          path: build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: factory
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.plan.outputs.repo }}
+          ref: ${{ matrix.run.before }}
+          path: target
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.plan.outputs.repo }}
+          ref: ${{ matrix.run.fix }}
+          path: fix
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.run.python }}
+      - name: What the target's checks need
+        run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
+      - name: The grade
+        run: |
+          PYTHONPATH=factory python -m factory.path_experiment grade --experiment "$EXPERIMENT" --case "$CASE" \
+            --repo target --fix fix --patch build/change.patch --out grade/grade.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: grade-coder-${{ matrix.run.case }}
+          path: grade
+
+  reviewer:
+    needs: [plan, cases, grade-coder]
+    if: ${{ !cancelled() && inputs.paid && needs.cases.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.parallel) }}
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: reviewer ${{ matrix.run.case }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    env:
+      TARGET: ${{ needs.plan.outputs.target }}
+      CASE: ${{ matrix.run.case }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coder-${{ matrix.run.case }}
+          path: build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: grade-coder-${{ matrix.run.case }}
+          path: grade
+      - name: Only a change that the line would send on
+        id: wanted
+        run: echo "go=$(jq -rs '.[0].status == "done" and .[1].ok' build/result.json grade/grade.json)" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        with:
+          path: factory
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        with:
+          repository: ${{ needs.plan.outputs.repo }}
+          ref: ${{ matrix.run.before }}
+          path: target
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        with:
+          python-version: ${{ matrix.run.python }}
+      - name: What the target's checks need
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
+      - name: Claude Code, and the sandbox its commands run in
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        run: |
+          npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          cp -a target/.git git-before
+      - name: Is there budget left?
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: PYTHONPATH=factory python3 -m factory.experiment room --experiment "$EXPERIMENT" --round "$ROUND"
+      # Afterwards nothing on this machine says whether the change is right.
+      - name: Its task
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        run: |
+          PYTHONPATH=factory python3 -m factory.experiment task --experiment "$EXPERIMENT" --case "$CASE" --out issue.md
+          PYTHONPATH=factory python3 -m factory.review reviewer --target "$TARGET" --repo target --patch build/change.patch \
+            --issue issue.md --out task.md
+          rm -rf grade factory/experiments factory/.git
+      - id: agent
+        name: The reviewer
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        timeout-minutes: 30
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PROMPT: reviewer
+          BUDGET_USD: ${{ needs.plan.outputs.reviewer }}
+        run: factory/agent/run.sh "$TARGET" target task.md answer.json
+      - name: Its verdict
+        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        run: PYTHONPATH=factory python3 -m factory.review read --answer answer.json --patch build/change.patch --out review/review.json
+      - id: cost
+        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        run: echo "usd=$(jq -r '.cost_usd // "unknown"' review/review.json || echo unknown)" >>"$GITHUB_OUTPUT"
+      # The name carries the cost: the next agents read it to know what is left.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        with:
+          name: cost-reviewer-${{ matrix.run.case }}-${{ steps.cost.outputs.usd || 'unknown' }}
+          path: task.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        with:
+          name: review-${{ matrix.run.case }}
+          path: review
+
+  # A script runs the reviewer's tests on the change. A case without a review ends here.
+  prove:
+    needs: [plan, cases, reviewer]
+    if: ${{ !cancelled() && inputs.paid && needs.cases.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: prove ${{ matrix.run.case }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ needs.plan.outputs.target }}
+      CASE: ${{ matrix.run.case }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: review-${{ matrix.run.case }}
+          path: review
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coder-${{ matrix.run.case }}
+          path: build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: factory
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.plan.outputs.repo }}
+          ref: ${{ matrix.run.before }}
+          path: target
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.run.python }}
+      - name: What the target's checks need
+        run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
+      - name: The reviewer's tests
+        run: |
+          PYTHONPATH=factory python -m factory.prove --target "$TARGET" --patch build/change.patch --review review/review.json \
+            --repo target --out review/proof.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proved-${{ matrix.run.case }}
+          path: review
+
+  repair:
+    needs: [plan, cases, prove]
+    if: ${{ !cancelled() && inputs.paid && needs.cases.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.parallel) }}
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: repair ${{ matrix.run.case }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    env:
+      TARGET: ${{ needs.plan.outputs.target }}
+      CASE: ${{ matrix.run.case }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: proved-${{ matrix.run.case }}
+          path: review
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coder-${{ matrix.run.case }}
+          path: build
+      - name: Only a change that the line would send on
+        id: wanted
+        run: echo "go=$(jq -r '.verdict == "reject"' review/review.json)" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        with:
+          path: factory
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        with:
+          repository: ${{ needs.plan.outputs.repo }}
+          ref: ${{ matrix.run.before }}
+          path: target
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        with:
+          python-version: ${{ matrix.run.python }}
+      - name: What the target's checks need
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
+      - name: Claude Code, and the sandbox its commands run in
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        run: |
+          npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          cp -a target/.git git-before
+      - name: Is there budget left?
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: PYTHONPATH=factory python3 -m factory.experiment room --experiment "$EXPERIMENT" --round "$ROUND"
+      - name: Its task, and what it may spend
+        id: task
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        env:
+          OWN: ${{ needs.plan.outputs.repair }}
+          CODER: ${{ needs.plan.outputs.coder }}
+          REVIEWER: ${{ needs.plan.outputs.reviewer }}
+        run: |
+          PYTHONPATH=factory python3 -m factory.experiment task --experiment "$EXPERIMENT" --case "$CASE" --out issue.md
+          PYTHONPATH=factory python3 -m factory.review repair --repo target --patch build/change.patch --issue issue.md \
+            --review review/review.json --proof review/proof.json --out task.md
+          usd=$(PYTHONPATH=factory python3 -m factory.budget --own "$OWN" --before "build/cost.json=$CODER" "review/review.json=$REVIEWER")
+          # Not over the cap that the round's stop counts with.
+          echo "usd=$(awk -v usd="$usd" -v cap="$CODER" 'BEGIN { print usd < cap ? usd : cap }')" >>"$GITHUB_OUTPUT"
+          rm -rf review factory/experiments factory/.git
+      - id: agent
+        name: The coder
+        if: ${{ steps.wanted.outputs.go == 'true' }}
+        timeout-minutes: 45
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PROMPT: coder
+          BUDGET_USD: ${{ steps.task.outputs.usd }}
+        run: factory/agent/run.sh "$TARGET" target task.md answer.json
+      - name: Its change
+        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        run: |
+          PYTHONPATH=factory python3 -m factory.collect --repo target --git-dir git-before --answer answer.json --out repair \
+            --of build/change.patch
+      - id: cost
+        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        run: echo "usd=$(jq -r '.cost_usd // "unknown"' repair/cost.json || echo unknown)" >>"$GITHUB_OUTPUT"
+      # The name carries the cost: the next agents read it to know what is left.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        with:
+          name: cost-repair-${{ matrix.run.case }}-${{ steps.cost.outputs.usd || 'unknown' }}
+          path: task.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
+        with:
+          name: repair-${{ matrix.run.case }}
+          path: repair
+
+  grade-repair:
+    needs: [plan, cases, repair]
+    if: ${{ !cancelled() && inputs.paid && needs.cases.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: grade-repair ${{ matrix.run.case }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ needs.plan.outputs.target }}
+      CASE: ${{ matrix.run.case }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: repair-${{ matrix.run.case }}
+          path: build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: factory
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.plan.outputs.repo }}
+          ref: ${{ matrix.run.before }}
+          path: target
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.plan.outputs.repo }}
+          ref: ${{ matrix.run.fix }}
+          path: fix
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.run.python }}
+      - name: What the target's checks need
+        run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
+      - name: The grade
+        run: |
+          PYTHONPATH=factory python -m factory.path_experiment grade --experiment "$EXPERIMENT" --case "$CASE" \
+            --repo target --fix fix --patch build/change.patch --out grade/grade.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: grade-repair-${{ matrix.run.case }}
+          path: grade
+
+  report:
+    needs: [plan, cases, grade-repair]
+    if: ${{ !cancelled() && inputs.paid && needs.cases.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: all
+      - name: One row for each case
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+        run: |
+          for case in $(jq -r '.[].case' <<<"$MATRIX"); do
+            mkdir -p "run/$case"
+            for pair in coder:coder grade-coder:coder-grade review:review proved:review repair:repair grade-repair:repair-grade; do
+              if [ -d "all/${pair%%:*}-$case" ]; then
+                mkdir -p "run/$case/${pair##*:}"
+                cp -r "all/${pair%%:*}-$case/." "run/$case/${pair##*:}/"
+              fi
+            done
+            python3 -m factory.path_experiment row --experiment "$EXPERIMENT" --case "$case" --run "run/$case" --out "rows/$case.json"
+          done
+          python3 -m factory.path_experiment report --experiment "$EXPERIMENT" --rows rows

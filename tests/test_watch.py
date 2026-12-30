@@ -117,7 +117,9 @@ class Watch(unittest.TestCase):
 
     def test_the_workflow_gives_its_run_the_name_looked_for(self) -> None:
         text = (ROOT / ".github/workflows/factory.yml").read_text("utf-8")
-        self.assertIn('run-name: "Factory: ${{ inputs.target }} issue ${{ inputs.issue }}${{', text)
+        self.assertRegex(
+            text, r'run-name: "Factory: \$\{\{ inputs\.target \|\| [^}]+ \}\} issue \$\{\{ inputs\.issue \}\}\$\{\{'
+        )
 
 
 if __name__ == "__main__":

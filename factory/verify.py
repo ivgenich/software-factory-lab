@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from factory import evidence, gate, jest, mutate, suite
-from factory.common import git, load_target, set_output, sha256, show, stop, write_json
+from factory.common import git, load_target, set_output, sha256, show, stop, target_env, write_json
 
 TIMEOUT = 600
 MAX_REPORT = 50_000_000  # bytes
@@ -192,7 +192,12 @@ def all_skipped(output: str) -> bool:
 def captured(command: list[str], cwd: Path, timeout: float) -> tuple[bool, str]:
     """Run COMMAND. One that prints without end is stopped, or it would take this script and its verdict with it."""
     with subprocess.Popen(
-        command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True
+        command,
+        cwd=cwd,
+        env=target_env(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        start_new_session=True,
     ) as process:
 
         def end() -> None:
