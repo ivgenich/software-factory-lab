@@ -21,8 +21,8 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from factory import gate, lessons, report
-from factory.common import GitHub, branch_for, git, load_target, set_output
+from factory import gate, intake, lessons, report
+from factory.common import GitHub, GitHubError, branch_for, git, load_target, set_output, stop
 
 
 def read(path: Path) -> dict[str, Any]:
@@ -40,20 +40,20 @@ def pick(run: Path) -> Path:
     return repair if good else run
 
 
-def total_cost(run: Path) -> float | None:
-    """What the agents that ran cost together; None when one of them gave no cost."""
-    names = (
-        "classify.json",
-        "triage.json",
-        "cost.json",
-        "review.json",
-        "repair/cost.json",
-        "release-note.json",
-        "lessons.json",
-    )
-    ran = [run / name for name in names if (run / name).exists()]
-    costs = [read(p).get("cost_usd") for p in ran]
-    return None if not costs or None in costs else sum(costs)
+def total_cost(run: Path) -> tuple[float | None, list[str]]:
+    """What the agents that ran cost together, None when nobody knows, and the ones that gave no cost."""
+    names = {
+        "classify.json": "the classifier",
+        "triage.json": "triage",
+        "cost.json": "the coder",
+        "review.json": "the reviewer",
+        "repair/cost.json": "the repair",
+        "release-note.json": "the release note",
+        "lessons.json": "the lessons",
+    }
+    costs = {who: read(run / name).get("cost_usd") for name, who in names.items() if (run / name).exists()}
+    known = [cost for cost in costs.values() if cost is not None]
+    return (sum(known) if known else None), [who for who, cost in costs.items() if cost is None]
 
 
 def outcome(run: Path, chosen: Path) -> dict[str, Any]:
@@ -64,7 +64,13 @@ def outcome(run: Path, chosen: Path) -> dict[str, Any]:
     triage = read(run / "triage.json")
     if not (chosen / "result.json").exists() and triage.get("decision") in ("needs_info", "no_change"):
         return {"status": triage["decision"], "question": triage.get("question") or triage.get("reason")}
-    return read(chosen / "result.json")
+    return read(chosen / "result.json") or {"ended": read(chosen / "cost.json").get("ended")}
+
+
+ENDED = {
+    "error_max_budget_usd": "The agent used up its share of the budget. Start again with a higher `budget_usd`.",
+    "error_max_turns": "The agent reached its limit of turns.",
+}
 
 
 def decide(result: dict[str, Any], verify: dict[str, Any], gate_problems: list[str]) -> tuple[str, str, str]:
@@ -81,20 +87,52 @@ def decide(result: dict[str, Any], verify: dict[str, Any], gate_problems: list[s
     if status == "no_change":
         return "stop", "The factory made no change.", report.clean(result.get("question"))
     if status != "done":
-        return "stop", "The factory stopped before it had a result.", "The agent hit a limit or an error."
+        return (
+            "stop",
+            "The factory stopped before it had a result.",
+            ENDED.get(str(result.get("ended")), "The agent hit an error. Its job's log says which."),
+        )
     if gate_problems:
         return "stop", "The factory made a change, but the gate refused it.", "\n".join(f"- {p}" for p in gate_problems)
+    if not verify:
+        why = "That says nothing about the change. The log of the `verify` job says what went wrong."
+        return "stop", "The factory made a change, but its checks did not run to their end.", why
     if not verify.get("ok"):
-        failed = [f"- `{c['command']}` failed" for c in verify.get("checks", []) if not c["passed"]]
+        failed = [f"- {report.code(c['command'])} failed" for c in verify.get("checks", []) if not c["passed"]]
         if not any(p["fails_before"] for p in verify.get("proof", [])):
             failed.append("- no changed test fails on the old code, so nothing proves the change")
-        failed += [f"- `{p['module']}` fails on the new code" for p in verify.get("proof", []) if not p["passes_after"]]
+        failed += [
+            f"- {report.code(p['module'])} fails on the new code"
+            for p in verify.get("proof", [])
+            if not p["passes_after"]
+        ]
         return "stop", "The factory made a change, but it did not pass the checks.", "\n".join(failed)
     return "pr", "", ""
 
 
-def push(repo: Path, branch: str, message: str, token: str, slug: str) -> None:
-    """Commit the index and push one new branch. Never forced, so an existing branch is never replaced."""
+def same_change(api: GitHub, repo: Path, sha: str) -> bool:
+    """Whether the commit SHA on GitHub is the one just made here, but for its time."""
+    there = api.call("GET", f"git/commits/{sha}")
+    tree, parent = git("rev-parse", "HEAD^{tree}", "HEAD^", cwd=repo).split()
+    return there["tree"]["sha"] == tree and [p["sha"] for p in there["parents"]] == [parent]
+
+
+def out_of_date(api: GitHub, issue: int, base: str, pattern: str) -> str:
+    """What changed on GitHub since the run began and makes the pull request pointless, or an empty string."""
+    if api.call("GET", f"issues/{issue}")["state"] != "open":
+        return f"issue {issue} was closed in the meantime"
+    if api.find(f"git/ref/heads/{base}") is None:
+        return f"the branch {base} is gone"
+    if intake.pick_base([base], [row["name"] for row in api.pages("tags")], pattern) is None:
+        return f"the version of {base} was released in the meantime"
+    return ""
+
+
+def push(repo: Path, branch: str, message: str, api: GitHub) -> None:
+    """Commit the index and push one new branch. Never forced, so an existing branch is never replaced.
+
+    A branch that already holds this very change is from an earlier try of this job, which goes on from there.
+    """
     env = {
         "PATH": os.environ["PATH"],
         "HOME": os.environ.get("HOME", "/tmp"),
@@ -108,14 +146,18 @@ def push(repo: Path, branch: str, message: str, token: str, slug: str) -> None:
     if not env["GIT_AUTHOR_EMAIL"].endswith("@users.noreply.github.com"):
         raise SystemExit("FACTORY_GIT_EMAIL must be a GitHub noreply address")
     git("commit", "--no-verify", "-m", message, cwd=repo, env=env)
+    if there := api.find(f"git/ref/heads/{branch}"):
+        if same_change(api, repo, there["object"]["sha"]):
+            return
+        stop(f"Not published: the branch {branch} already exists with another change. Delete it to run again.")
     # The token goes in the environment, not on the command line or into .git/config.
-    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    basic = base64.b64encode(f"x-access-token:{api.token}".encode()).decode()
     env |= {
         "GIT_CONFIG_COUNT": "1",
         "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
         "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}",
     }
-    git("push", f"https://github.com/{slug}.git", f"HEAD:refs/heads/{branch}", cwd=repo, env=env)
+    git("push", f"https://github.com/{api.repo}.git", f"HEAD:refs/heads/{branch}", cwd=repo, env=env)
 
 
 SUMMARY_LIMIT = 900_000  # GitHub shows at most 1 MiB for one step
@@ -145,8 +187,14 @@ def digest(run: Path) -> str:
     return total.hexdigest()
 
 
-def summary(action: str, base: str, title: str, text: str, patch: str) -> str:
-    """The run's summary page. The patch sits in a fence longer than any row of backticks in it."""
+def fenced(text: str, kind: str = "") -> list[str]:
+    """TEXT in a fence longer than any row of backticks in it."""
+    fence = "`" * (max([2, *(len(row) for row in re.findall("`+", text))]) + 1)
+    return [f"{fence}{kind}", text.rstrip("\n"), fence, ""]
+
+
+def summary(action: str, base: str, title: str, text: str, patch: str, task: str = "") -> str:
+    """The run's summary page: what would be published, the whole change, and the issue the agents read."""
     if action == "none":
         return f"# Nothing to approve\n\n{text}\n"
     what = f"open a draft pull request to `{base}`" if action == "pr" else "write one comment on the issue"
@@ -155,15 +203,16 @@ def summary(action: str, base: str, title: str, text: str, patch: str) -> str:
         parts += [f"**{title}**", ""]
     parts += [text, ""]
     if action == "pr":
-        fence = "`" * (max([2, *(len(row) for row in re.findall("`+", patch))]) + 1)
         shown = (
             patch if len(patch.encode()) <= SUMMARY_LIMIT // 2 else "Too long to show here: read it in the job's log."
         )
-        parts += ["# The whole change", "", f"{fence}diff", shown.rstrip("\n"), fence, ""]
+        parts += ["# The whole change", "", *fenced(shown, "diff")]
+    if task:
+        parts += ["# The issue as the agents read it", "", *fenced(task)]
     return "\n".join(parts)
 
 
-def main() -> None:
+def run_job() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--target", required=True)
     parser.add_argument("--run", required=True, type=Path)
@@ -179,9 +228,10 @@ def main() -> None:
     run = read(args.run / "run.json")
     chosen = pick(args.run)
     result, verify, review = outcome(args.run, chosen), read(chosen / "verify.json"), read(args.run / "review.json")
-    run["cost_usd"] = total_cost(args.run)
+    run["cost_usd"], run["cost_missing"] = total_cost(args.run)
     issue = int(run["issue"])
-    # The gate runs again here: the verify job ran the patch's code, so its answer alone is not trusted.
+    # The gate runs again here, on the patch itself. The proof and the checks are the verify job's word: it ran the
+    # patch's code, shut in so that this code cannot reach the answer.
     found = gate.check(chosen / "change.patch", args.repo, target) if result.get("status") == "done" else []
     action, first, detail = decide(result, verify, found)
     add, drop = new_labels(read(args.run / "classify.json").get("kind"), run.get("labels", []))
@@ -210,7 +260,9 @@ def main() -> None:
         if page := os.environ.get("GITHUB_STEP_SUMMARY"):
             text = body if action == "pr" else report.comment(first, detail, run, args.run_url, action == "stop")
             patch = (chosen / "change.patch").read_text("utf-8", "replace") if action == "pr" else ""
-            page_text = summary(action, run["base"], title, text, patch)
+            task = args.run / "task.md"
+            issue_text = task.read_text("utf-8", "replace") if task.exists() else ""
+            page_text = summary(action, run["base"], title, text, patch, issue_text)
             changes = [f"add `{name}`" for name in add] + [f"take off `{name}`" for name in drop]
             if changes and action != "none":
                 page_text += f"\nLabels of the issue: {', '.join(changes)}.\n"
@@ -221,9 +273,17 @@ def main() -> None:
     api = GitHub(target["repo"], os.environ["FACTORY_TOKEN"])
     if action == "pr":
         branch = branch_for(issue)
-        push(args.repo, branch, title, api.token, target["repo"])
-        made = api.call(
-            "POST", "pulls", {"title": title, "body": body, "head": branch, "base": run["base"], "draft": True}
+        if why := out_of_date(api, issue, run["base"], target["base_branch_pattern"]):
+            stop(f"Not published: {why}.")
+        push(args.repo, branch, title, api)
+        owner = target["repo"].split("/")[0]
+        opened = api.call("GET", f"pulls?state=open&head={owner}:{branch}")
+        made = (
+            opened[0]
+            if opened
+            else api.call(
+                "POST", "pulls", {"title": title, "body": body, "head": branch, "base": run["base"], "draft": True}
+            )
         )
         first, detail = (
             "The factory opened a draft pull request.",
@@ -231,14 +291,28 @@ def main() -> None:
         )
         if note.get("visible"):
             detail += f"\n\nWhat you will notice once it is merged and released:\n\n{report.clean(note['note'], 600)}"
-    api.call(
-        "POST", f"issues/{issue}/comments", {"body": report.comment(first, detail, run, args.run_url, action == "stop")}
-    )
+    # An earlier try of this job may have got as far as the comment.
+    told = f"[Run]({args.run_url})"
+    comments = api.pages(f"issues/{issue}/comments")
+    if not any((c.get("user") or {}).get("login") == target["app_login"] and told in c["body"] for c in comments):
+        text = report.comment(first, detail, run, args.run_url, action == "stop")
+        api.call("POST", f"issues/{issue}/comments", {"body": text})
     # Last, so a label that fails does not cost the comment.
     if add:
         api.call("POST", f"issues/{issue}/labels", {"labels": add})
     for name in drop:
-        api.call("DELETE", f"issues/{issue}/labels/{name}")
+        try:
+            api.call("DELETE", f"issues/{issue}/labels/{name}")
+        except GitHubError as error:
+            if error.code != 404:  # an earlier try took it off
+                raise
+
+
+def main() -> None:
+    try:
+        run_job()
+    except GitHubError as error:
+        stop(f'Not finished: {error}. Use "Re-run failed jobs" to try again.')
 
 
 if __name__ == "__main__":

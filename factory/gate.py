@@ -9,7 +9,10 @@ from pathlib import Path
 from typing import Any
 
 from factory.common import git
+from factory.report import code
 
+MAX_LINE = 2_000  # characters; a longer one hides what is at its end
+MAX_BYTES = 200_000
 REGULAR_MODES = {"000000", "100644", "100755"}
 SECRET = re.compile(
     r"sk-ant-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}"
@@ -54,17 +57,19 @@ def problems(files: list[dict[str, Any]], added_text: str, target: dict[str, Any
     for file in files:
         path = file["path"]
         if matches(path, target["forbidden_paths"]) and not matches(path, target["allowed_exceptions"]):
-            found.append(f"`{path}` may not be changed by the factory")
+            found.append(f"{code(path)} may not be changed by the factory")
         if {file["old"], file["new"]} - REGULAR_MODES:
-            found.append(f"`{path}` is a link or a submodule")
+            found.append(f"{code(path)} is a link or a submodule")
         elif file["new"] == "100755" and file["old"] != "100755":
-            found.append(f"`{path}` becomes executable")
+            found.append(f"{code(path)} becomes executable")
         if file["lines"] is None:
-            found.append(f"`{path}` is a binary file")
+            found.append(f"{code(path)} is a binary file")
         if file["status"] == "D" and matches(path, target["test_paths"]):
-            found.append(f"`{path}` is a test module and was deleted")
+            found.append(f"{code(path)} is a test module and was deleted")
     if not any(matches(f["path"], target["test_paths"]) and f["status"] in "AM" for f in files):
         found.append("no test module was added or changed")
+    if any(len(row) > MAX_LINE for row in added_text.split("\n")):
+        found.append(f"a line is longer than {MAX_LINE} characters")
     if SECRET.search(added_text):
         found.append("a line looks like a secret")
     return found
@@ -74,6 +79,8 @@ def check(patch: Path, repo: Path, target: dict[str, Any]) -> list[str]:
     """Apply PATCH to the clean checkout REPO and return the problems. REPO keeps the change in its index."""
     if not patch.exists() or patch.stat().st_size == 0:
         return ["there is no patch"]
+    if patch.stat().st_size > MAX_BYTES:
+        return [f"the patch has more than {MAX_BYTES} bytes"]
     try:
         apply_patch(patch, repo)
     except RuntimeError as error:

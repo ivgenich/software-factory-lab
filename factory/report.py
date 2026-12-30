@@ -5,13 +5,15 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from factory.common import visible
+
 MARK = "<!-- factory-run -->"
 STOPPED = "<!-- factory-stopped -->"  # on the comment of a run that ended without a pull request
 
 
 def clean(text: Any, limit: int = 1200) -> str:
     """Agent text without HTML, images or mentions, so it cannot notify people, load a page or close an issue."""
-    value = str(text or "").replace("\r", "")
+    value = visible(str(text or "").replace("\r", ""))
     value = re.sub(r"!\[", "[", value).replace("<", "&lt;")
     value = re.sub(r"@(?=\w)", "@\u200b", value)
     value = re.sub(r"(?i)\b(fix(?:e[sd])?|close[sd]?|resolve[sd]?)(:?\s+)(?=\S*#\d|https?://)", r"\1\2issue ", value)
@@ -27,8 +29,12 @@ def bullets(rows: list[Any], empty: str) -> str:
 
 
 def money(run: dict[str, Any]) -> str:
-    cost = run.get("cost_usd")
-    return "unknown" if cost is None else f"${cost:.2f} (Claude Code's estimate)"
+    cost, missing = run.get("cost_usd"), run.get("cost_missing") or []
+    if cost is None:
+        return "unknown"
+    if missing:
+        return f"at least ${cost:.2f} (Claude Code's estimate; no cost from {', '.join(missing)})"
+    return f"${cost:.2f} (Claude Code's estimate)"
 
 
 def pr_title(result: dict[str, Any], issue: int) -> str:
@@ -37,12 +43,14 @@ def pr_title(result: dict[str, Any], issue: int) -> str:
 
 def passes(proof: dict[str, Any]) -> str:
     already = len(proof.get("failed_already", []))
+    if proof.get("all_skipped"):
+        return "NO, every test was skipped"
     return "NO" if not proof["passes_after"] else f"yes, except {already} that failed before too" if already else "yes"
 
 
 def code(text: Any, limit: int = 200) -> str:
     """Text from the change as code: nothing in it is HTML, a link or a mention."""
-    value = " ".join(str(text).split()).replace("`", "'").replace("|", "\\|")
+    value = " ".join(visible(str(text)).split()).replace("`", "'").replace("|", "\\|")
     return f"`{value if len(value) <= limit else value[:limit] + ' [cut]'}`"
 
 
@@ -146,8 +154,9 @@ def pr_body(
     after: dict[str, Any] | None = None,
 ) -> str:
     needs = [f"| {line(r['requirement'])} | {line(r['test']) or 'no test'} |" for r in result.get("requirements", [])]
-    proof = [f"| `{p['module']}` | {'yes' if p['fails_before'] else 'NO'} | {passes(p)} |" for p in verify["proof"]]
-    checks = [f"- {'passed' if c['passed'] else 'FAILED'}: `{c['command']}`" for c in verify["checks"]]
+    proof = [f"| {code(p['module'])} | {'yes' if p['fails_before'] else 'NO'} | {passes(p)} |" for p in verify["proof"]]
+    checks = [f"- {'passed' if c['passed'] else 'FAILED'}: {code(c['command'])}" for c in verify["checks"]]
+    lost = verify.get("removed_tests", [])
     return "\n".join(
         [
             MARK,
@@ -177,6 +186,7 @@ def pr_body(
             "",
             *checks,
             "",
+            *(["Tests this change removes or renames: " + ", ".join(code(name) for name in lost), ""] if lost else []),
             "## Would the tests notice a mistake?",
             "",
             *strength(verify.get("strength", {})),
