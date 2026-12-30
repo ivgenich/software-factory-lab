@@ -156,8 +156,8 @@ jobs:
       sha: ${{ needs.intake.outputs.base_sha }}
       python: ${{ needs.intake.outputs.python }}
 
-  # A second agent tries to break a change that passed. It cannot stop it: its findings go back to the coder once,
-  # and what is left of them goes into the pull request.
+  # A second agent tries to break a change that passed. What it finds goes back to the coder once, and the pull request
+  # then says NEEDS_REVIEW. Without a usable answer this job is red and nothing is published.
   review:
     needs: [intake, verify]
     if: ${{ !cancelled() && needs.verify.outputs.ok == 'true' }}
@@ -239,7 +239,8 @@ jobs:
   # What users will notice, in plain words, for the change that will be published: the repair when it passed.
   release-note:
     needs: [intake, verify, review, repair, verify-repair]
-    if: ${{ !cancelled() && needs.verify.outputs.ok == 'true' }}
+    # No verdict is a review that failed: there is nothing to publish.
+    if: ${{ !cancelled() && needs.verify.outputs.ok == 'true' && needs.review.outputs.verdict != '' }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read

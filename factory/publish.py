@@ -4,9 +4,10 @@
 
 DIR of --run holds run.json, and as far as the run got: classify.json, triage.json, result.json, change.patch,
 verify.json, review.json, proof.json, release-note.json, lessons.json, and the files of the repair in repair/. The
-repair is published when it passed everything, otherwise the first change. With --dry-run (the preview job) it shows
-what would be posted and gives a digest of those files. The real run gets that digest and refuses files the owner did
-not see.
+repair is published when it passed everything, otherwise the first change. Only a first change the reviewer approved
+goes out as it is: after a review that blocked, the pull request is marked NEEDS_REVIEW, and after one that failed or is
+missing there is none. With --dry-run (the preview job) it shows what would be posted and gives a digest of those
+files. The real run gets that digest and refuses files the owner did not see.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from typing import Any
 
 from factory import gate, intake, lessons, report
 from factory.common import GitHub, GitHubError, branch_for, git, load_target, set_output, stop
+from factory.review import BLOCKED, REVIEW_FAILED, judged
 
 
 def read(path: Path) -> dict[str, Any]:
@@ -73,7 +75,9 @@ ENDED = {
 }
 
 
-def decide(result: dict[str, Any], verify: dict[str, Any], gate_problems: list[str]) -> tuple[str, str, str]:
+def decide(
+    result: dict[str, Any], verify: dict[str, Any], gate_problems: list[str], review: dict[str, Any]
+) -> tuple[str, str, str]:
     """(action, first line, detail). The action is "pr", "stop" or, when there is nothing to say, "none"."""
     status = result.get("status")
     if status == "thanks":
@@ -107,6 +111,11 @@ def decide(result: dict[str, Any], verify: dict[str, Any], gate_problems: list[s
             if not p["passes_after"]
         ]
         return "stop", "The factory made a change, but it did not pass the checks.", "\n".join(failed)
+    state, why = judged(review)
+    if state == REVIEW_FAILED:
+        again = 'The change below is NOT approved. "Re-run failed jobs" on this page starts the review again.'
+        first = f"{REVIEW_FAILED}: the change passed the checks, but its review failed, so nothing is published."
+        return "none", first, f"What happened to the reviewer: {report.clean(why, 300)}.\n\n{again}"
     return "pr", "", ""
 
 
@@ -195,17 +204,16 @@ def fenced(text: str, kind: str = "") -> list[str]:
 
 def summary(action: str, base: str, title: str, text: str, patch: str, task: str = "") -> str:
     """The run's summary page: what would be published, the whole change, and the issue the agents read."""
+    shown = patch if len(patch.encode()) <= SUMMARY_LIMIT // 2 else "Too long to show here: read it in the job's log."
     if action == "none":
-        return f"# Nothing to approve\n\n{text}\n"
+        rows = ["# The change that is not published", "", *fenced(shown, "diff")] if patch else []
+        return "\n".join(["# Nothing to approve", "", text, "", *rows])
     what = f"open a draft pull request to `{base}`" if action == "pr" else "write one comment on the issue"
     parts = [f"# Waiting for your approval: {what}", ""]
     if action == "pr":
         parts += [f"**{title}**", ""]
     parts += [text, ""]
     if action == "pr":
-        shown = (
-            patch if len(patch.encode()) <= SUMMARY_LIMIT // 2 else "Too long to show here: read it in the job's log."
-        )
         parts += ["# The whole change", "", *fenced(shown, "diff")]
     if task:
         parts += ["# The issue as the agents read it", "", *fenced(task)]
@@ -226,21 +234,28 @@ def run_job() -> None:
         raise SystemExit("Not published: these are not the files the preview showed.")
     target = load_target(args.target)
     run = read(args.run / "run.json")
-    chosen = pick(args.run)
-    result, verify, review = outcome(args.run, chosen), read(chosen / "verify.json"), read(args.run / "review.json")
+    review = read(args.run / "review.json")
+    blocked = judged(review)[0] == BLOCKED
+    chosen = pick(args.run) if blocked else args.run  # without findings there was nothing to repair
+    result, verify = outcome(args.run, chosen), read(chosen / "verify.json")
     run["cost_usd"], run["cost_missing"] = total_cost(args.run)
     issue = int(run["issue"])
     # The gate runs again here, on the patch itself. The proof and the checks are the verify job's word: it ran the
     # patch's code, shut in so that this code cannot reach the answer.
     found = gate.check(chosen / "change.patch", args.repo, target) if result.get("status") == "done" else []
-    action, first, detail = decide(result, verify, found)
+    action, first, detail = decide(result, verify, found, review)
     add, drop = new_labels(read(args.run / "classify.json").get("kind"), run.get("labels", []))
     note, learned = read(args.run / "release-note.json"), read(args.run / "lessons.json")
-    title = body = ""
+    title = body = message = needs = ""
+    # Both a change to publish and one whose review failed are shown whole.
+    shown = action == "pr" or (action == "none" and result.get("status") == "done")
+    patch = (chosen / "change.patch").read_text("utf-8", "replace") if shown else ""
     if action == "pr":
-        title = report.pr_title(result, issue)
+        message = report.pr_title(result, issue)
         proofs = [read(folder / "proof.json") for folder in (args.run, args.run / "repair")]
         repaired = chosen != args.run
+        needs = report.needs_review(review, repaired)
+        title = f"{report.NEEDS_REVIEW}: {message}" if needs else message
         body = report.pr_body(result, verify, run, issue, args.run_url, review, repaired, note, learned, *proofs)
     if args.dry_run:
         set_output(digest=seen, action=action, lessons_digest=lessons.digest(args.run / "lessons.json"))
@@ -254,12 +269,11 @@ def run_job() -> None:
             if action == "pr"
             else report.comment(first, detail, run, args.run_url, action == "stop")
         )
-        if action == "pr":
-            print("\nTHE CHANGE\n" + (chosen / "change.patch").read_text("utf-8", "replace"))
+        if shown:
+            print(f"\nTHE CHANGE\n{patch}")
         print(f"::{pause}::")
         if page := os.environ.get("GITHUB_STEP_SUMMARY"):
             text = body if action == "pr" else report.comment(first, detail, run, args.run_url, action == "stop")
-            patch = (chosen / "change.patch").read_text("utf-8", "replace") if action == "pr" else ""
             task = args.run / "task.md"
             issue_text = task.read_text("utf-8", "replace") if task.exists() else ""
             page_text = summary(action, run["base"], title, text, patch, issue_text)
@@ -275,7 +289,7 @@ def run_job() -> None:
         branch = branch_for(issue)
         if why := out_of_date(api, issue, run["base"], target["base_branch_pattern"]):
             stop(f"Not published: {why}.")
-        push(args.repo, branch, title, api)
+        push(args.repo, branch, message, api)
         owner = target["repo"].split("/")[0]
         opened = api.call("GET", f"pulls?state=open&head={owner}:{branch}")
         made = (
@@ -287,7 +301,8 @@ def run_job() -> None:
         )
         first, detail = (
             "The factory opened a draft pull request.",
-            f"#{int(made['number'])}, for you to check and merge.",
+            f"#{int(made['number'])}"
+            + (f" is marked {report.NEEDS_REVIEW}. {needs}" if needs else ", for you to check and merge."),
         )
         if note.get("visible"):
             detail += f"\n\nWhat you will notice once it is merged and released:\n\n{report.clean(note['note'], 600)}"

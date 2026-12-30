@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -288,6 +289,8 @@ class Report(unittest.TestCase):
 
 
 class Publish(Repo):
+    APPROVED = {"verdict": "approve", "summary": "s", "findings": [], "cost_usd": 0.0}
+
     def go(self, result: dict, verdict: dict, files: dict[str, str | None], dry: bool = True, expect: str = "") -> str:
         run = self.tmp / "run"
         run.mkdir(exist_ok=True)
@@ -299,6 +302,8 @@ class Publish(Repo):
             "cost": {"cost_usd": 1.5},
         }.items():
             (run / f"{name}.json").write_text(json.dumps(value))
+        if self.APPROVED and not (run / "review.json").exists():
+            (run / "review.json").write_text(json.dumps(self.APPROVED))
         argv = [
             "publish",
             "--target",
@@ -325,17 +330,17 @@ class Publish(Repo):
     OK = {"ok": True, "gate": [], "checks": [], "proof": [{"module": "m", "fails_before": True, "passes_after": True}]}
 
     REJECTED = {"verdict": "reject", "summary": "s", "cost_usd": 0.5, "findings": [
-        {"severity": "blocking", "place": "calc.py:2", "problem": "wrong for @bob", "evidence": "ran it"}
+        {"severity": "blocking", "place": "calc.py:2", "problem": "wrong for @bob", "evidence": "ran it", "test": ""}
     ]}  # fmt: skip
 
-    def after_review(self, repair_ok: bool | None) -> str:
+    def after_review(self, repair_ok: bool | None, status: str = "done") -> str:
         """The published text when the reviewer rejected and the repair passed, failed or never ran."""
         run = self.tmp / "run"
         (run / "repair").mkdir(parents=True)
         self.patch(self.GOOD | {"ext/calc.py": NEW + "# repaired\n"}).rename(run / "repair/change.patch")
         (run / "review.json").write_text(json.dumps(self.REJECTED))
         if repair_ok is not None:
-            (run / "repair/result.json").write_text(json.dumps(self.DONE))
+            (run / "repair/result.json").write_text(json.dumps(self.DONE | {"status": status}))
             (run / "repair/verify.json").write_text(json.dumps(self.OK | {"ok": repair_ok}))
             (run / "repair/cost.json").write_text(json.dumps({"cost_usd": 1.0}))
         return self.go(self.DONE, self.OK, self.GOOD)
@@ -343,15 +348,83 @@ class Publish(Repo):
     def test_a_good_repair_is_published(self) -> None:
         out = self.after_review(True)
         self.assertIn("# repaired", out)
+        self.assertIn("title: NEEDS_REVIEW: Add adds (#7)", out)
+        self.assertIn(
+            "> **NEEDS_REVIEW: review this yourself before you merge it.** The reviewer blocked the first", out
+        )
         self.assertIn("not reviewed again", out)
         self.assertIn("$3.00", out)
         self.assertNotIn("@bob", out)
 
     def test_after_a_failed_repair_the_first_change_goes_out_with_the_open_problems(self) -> None:
-        out = self.after_review(False)
-        self.assertNotIn("# repaired", out)
-        self.assertIn("STILL OPEN", out)
-        self.assertIn("wrong for", out)
+        for ok, status in ((False, "done"), (True, "no_change"), (None, "")):
+            with self.subTest(ok=ok, status=status):
+                out = self.after_review(ok, status)
+                self.assertNotIn("# repaired", out)
+                self.assertIn("title: NEEDS_REVIEW: Add adds (#7)", out)
+                self.assertIn("no repair of it passed the checks", out)
+                self.assertIn("STILL OPEN", out)
+                self.assertIn("wrong for", out)
+            shutil.rmtree(self.tmp / "run")
+
+    def test_an_approved_change_is_not_marked(self) -> None:
+        out = self.go(self.DONE, self.OK, self.GOOD)
+        self.assertIn("title: Add adds (#7)", out)
+        self.assertIn("found nothing that blocks it", out)
+        self.assertNotIn("NEEDS_REVIEW", out)
+
+    def test_an_approval_is_never_carried_over_to_a_repair(self) -> None:
+        self.after_review(True)
+        (self.tmp / "run/review.json").write_text(json.dumps(self.APPROVED))
+        self.assertNotIn("# repaired", self.go(self.DONE, self.OK, self.GOOD))
+
+    def failed_reviews(self) -> list[tuple[str, str]]:
+        """(what is in review.json, the reason the owner reads)."""
+        budget = {"verdict": None, "reason": "it used up its share", "summary": "", "findings": []}
+        return [
+            ("", "no readable answer"), ("not JSON", "no readable answer"), ("[]", "no readable answer"),
+            (json.dumps(budget), "used up its share"), ('{"verdict": "approve"}', "does not say what it checked"),
+            (json.dumps(self.REJECTED | {"verdict": "approve"}), "does not fit its findings"),
+        ]  # fmt: skip
+
+    def test_a_failed_review_shows_the_change_and_the_reason_and_publishes_nothing(self) -> None:
+        run, page = self.tmp / "run", self.tmp / "page.md"
+        for text, why in self.failed_reviews():
+            with self.subTest(text=text), mock.patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": str(page)}):
+                run.mkdir(exist_ok=True)
+                (run / "review.json").write_text(text)
+                out = self.go(self.DONE, self.OK, self.GOOD)
+                self.assertIn("action: none", out)
+                for shown in (out, page.read_text()):
+                    self.assertIn("REVIEW_FAILED", shown)
+                    self.assertIn(why, shown)
+                    self.assertIn("NOT approved", shown)
+                    self.assertIn("+    return a + b", shown)
+                self.assertIn("# Nothing to approve", page.read_text())
+                self.assertEqual(self.published({}), ([], []))
+
+    def test_a_missing_review_file_is_a_failed_review(self) -> None:
+        with mock.patch.object(self, "APPROVED", None):
+            out = self.go(self.DONE, self.OK, self.GOOD)
+        self.assertFalse((self.tmp / "run/review.json").exists())
+        self.assertIn("action: none", out)
+        self.assertIn("no readable answer", out)
+
+    def test_a_blocked_change_is_a_marked_draft(self) -> None:
+        self.after_review(True)
+        calls, pushed = self.published({})
+        self.assertEqual([c[:2] for c in calls], [("POST", "pulls"), ("POST", "issues/7/comments")])
+        self.assertEqual(len(pushed), 1)
+        self.assertTrue(calls[0][2]["draft"])
+        self.assertTrue(calls[0][2]["title"].startswith("NEEDS_REVIEW: "))
+        self.assertIn("#9 is marked NEEDS_REVIEW", calls[1][2]["body"])
+        there = {"git/ref/heads/factory/issue-7": {"object": {"sha": "c"}}, "git/commits/c": self.commit()}
+        there["pulls?state=open&head=ivgenich:factory/issue-7"] = [{"number": 9}]
+        there["issues/7/comments"] = [
+            {"user": {"login": "ivgenich-software-factory[bot]"}, "body": "x [Run](https://e/1)"}
+        ]
+        sh(self.repo, "reset", "-q", "--hard", "HEAD^")
+        self.assertEqual(self.published(there), ([], []))
 
     def test_the_digest_covers_the_review_and_the_repair(self) -> None:
         self.after_review(True)
@@ -530,7 +603,7 @@ class Publish(Repo):
             sh(self.repo, "reset", "-q", "--hard")
 
     def test_the_reason_an_agent_stopped(self) -> None:
-        first, detail = publish.decide({"ended": "error_max_budget_usd"}, {}, [])[1:]
+        first, detail = publish.decide({"ended": "error_max_budget_usd"}, {}, [], {})[1:]
         self.assertIn("before it had a result", first)
         self.assertIn("share of the budget", detail)
 
