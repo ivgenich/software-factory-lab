@@ -1,6 +1,6 @@
 # Would the reviewer have seen, on the day, the bugs that were found later? No key to any target repository, and nothing
 # is published. A review of old code can name a problem that is still there, and logs and files of a public repository are
-# public: so a review leaves its job only encrypted, for the key that fits experiments/009/results.pem.
+# public: so a review leaves its job only encrypted, for the key that fits results.pem in its folder.
 name: History experiment
 run-name: "History experiment ${{ inputs.experiment }}"
 
@@ -10,7 +10,7 @@ on:
       experiment:
         description: Folder in experiments/
         type: choice
-        options: ["009"]
+        options: ["009", "011"]
       round:
         description: "first: every case. rest: the two that need a newer Python"
         type: choice
@@ -58,7 +58,7 @@ jobs:
       max-parallel: ${{ fromJSON(needs.plan.outputs.parallel) }}
       matrix:
         run: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    name: review ${{ matrix.run.case }}
+    name: review ${{ matrix.run.case }} ${{ matrix.run.arm }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -101,9 +101,16 @@ jobs:
       - name: The change, staged
         env:
           CASE: ${{ matrix.run.case }}
+          ARM: ${{ matrix.run.arm }}
+          FACTORY_JAIL: "1"
         run: |
           PYTHONPATH=factory python3 -m factory.history_experiment prepare --experiment "$EXPERIMENT" --case "$CASE" \
             --repo target --fix fix --out task.md
+          if [ "$ARM" = old ]; then
+            cp "factory/experiments/$EXPERIMENT/reviewer-old.md" factory/agent/reviewer.md
+          else
+            PYTHONPATH=factory python3 -m factory.gaps --target "$TARGET" --repo target --task task.md
+          fi
           cp "factory/experiments/$EXPERIMENT/results.pem" results.pem
           rm -rf fix factory/experiments factory/.git
       - name: The reviewer
@@ -126,5 +133,5 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && steps.agent.outcome != 'skipped' }}
         with:
-          name: cost-${{ matrix.run.case }}-${{ steps.read.outputs.cost || 'unknown' }}
+          name: cost-${{ matrix.run.case }}-${{ matrix.run.arm }}-${{ steps.read.outputs.cost || 'unknown' }}
           path: task.md

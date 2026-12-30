@@ -31,6 +31,8 @@ These jobs have no secret, and their GitHub token can only read. When bubblewrap
 - In those jobs the target's **`setup` is shut in** as well ([`factory/setup_target.py`](factory/setup_target.py)). It has the network,
   because it installs packages. It can write only to the checkout, not to `.git` or `.factory/`, and to the folder of the target's
   Python. `sudo` does not work, nothing it starts goes on afterwards, and it cannot change the files that steer later steps.
+- In the reviewer's job the change's own tests run once before the step with the key ([`factory/gaps.py`](factory/gaps.py)), shut in as
+  in `verify.yml`: no network, a throwaway copy of the checkout, and nothing goes on afterwards.
 - The agent's shell commands run in Claude Code's sandbox ([`agent/settings.json`](agent/settings.json)): no network, no API key in their
   environment, and no writing to `.git`. Settings, hooks and plugins of the checkout are not loaded.
 - The GitHub App key is only in the environment `publish`, behind your approval. Its token is for the target repository.

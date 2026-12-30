@@ -183,6 +183,13 @@ jobs:
             PYTHONPATH=factory /usr/bin/python3 -m factory.review "$ROLE" --target "$TARGET" --repo target \
               --patch change/change.patch --issue intake/task.md --review change/review.json --proof change/proof.json --out task.md
           fi
+      # Beside `verify`, which finds the same with more time, but only at its end. No timeout here: the script has its own,
+      # and puts every broken line back. It runs the change shut in, as `verify` does, and before the step with the key.
+      - name: What the change's own tests do not notice, for the reviewer
+        if: ${{ inputs.role == 'reviewer' }}
+        env:
+          FACTORY_JAIL: "1"
+        run: PATH="/opt/target-python:$PATH" PYTHONPATH=factory /usr/bin/python3 -m factory.gaps --target "$TARGET" --repo target --task task.md
       - name: The agent
         id: agent
         timeout-minutes: 45

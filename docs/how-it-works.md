@@ -22,7 +22,7 @@
 | triage | Runs beside `classify`. An agent without an edit tool looks whether there is something to do and whether it is clear. If not, the run ends with one comment | Claude API key | no |
 | build | One agent writes a proof test and the fix. Its changes become a patch | Claude API key | no |
 | verify | Only for a change the coder calls done. The gate checks the patch: files, size, links, hidden characters. Then its tests run on the old and the new code, then the target's checks, all [shut in](../SECURITY.md#the-code-an-agent-wrote). A change that passed is then broken on purpose, to see [what its tests do not notice](../experiments/007/README.md), and the target's whole suite runs without and with it. The breaks are only information | none | no |
-| review | Starts beside `verify`, so it is paid for even when the checks then fail. Runs the gate itself, then a second agent tries to break the change. Its verdict counts only for a change that passed. It sees the issue and the change, not what the coder says. For each problem that must be repaired it is asked for a test | Claude API key | no |
+| review | Starts beside `verify`, so it is paid for even when the checks then fail. Runs the gate itself, then a script looks for about two minutes for changed lines that the change's own tests do not check. A second agent gets that list and tries to break the change. Its verdict counts only for a change that passed. It sees the issue and the change, not what the coder says. For each problem that must be repaired it is asked for a test | Claude API key | no |
 | prove | Runs the reviewer's tests on the change: does each problem really [show up](../experiments/008/README.md)? After a repair they run again | none | no |
 | repair | Only when the reviewer blocked the change: the coder gets the findings once, and `verify` runs again | Claude API key | no |
 | release-note | An agent that can only read files says in plain words what users will notice, or that they will notice nothing | Claude API key | no |
@@ -72,6 +72,9 @@ says NOT_FINISHED on its page. One that `intake` stopped or somebody cancelled h
 
 When the reviewer blocked a change, the draft pull request says NEEDS_REVIEW in its title and at the top. Either it holds the repair,
 which was not reviewed again, or, when no repair passed, it holds the first change with the open problems listed.
+
+The reviewer also blocks wrong behaviour that the issue does not name, when it is in code the change adds or rewrites. Whether that finds
+more is [not measured yet](../experiments/011/README.md).
 
 A review that ran out of time or budget, or gave no usable answer, ends in REVIEW_FAILED. Its job is red, nothing is published, and the
 change and the reason stay on the run's page. "Re-run failed jobs" is there to start the review again.
