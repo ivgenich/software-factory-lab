@@ -1,0 +1,18 @@
+# Temporary, on this branch only: one paid run of the way in docs/install.md, with this public repository as the target.
+name: Try the short install
+on:
+  push:
+    branches: [claude/try-start]
+permissions: {}
+jobs:
+  line:
+    if: ${{ github.run_attempt == 1 }}
+    uses: ivgenich/software-factory-lab/.github/workflows/line.yml@2efb54d571bfe352ca031b978ad20e86ab08c0b1
+    permissions: {contents: read, issues: read}
+    with:
+      target: project
+      own_settings: true
+      issue: 48
+      budget_usd: 3
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
