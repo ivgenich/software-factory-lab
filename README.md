@@ -81,6 +81,9 @@ Small samples, all on the owner's own repositories. [All results](docs/results.m
 - **None of nine** attacks hidden in issues worked. That does not show that none can.
 - A planner made a run **48 %** dearer and the code no better, so it stays out.
 
+All of this is from before 31 December 2026. Until then Claude Code refused about two shell commands in each run of a coder, and some of
+the reviewer's. [That is repaired](docs/how-it-works.md#what-an-agent-can-do), and nothing was measured again yet.
+
 ## Quick start
 
 1. Add [one workflow file](docs/install.md#a-first-run-that-ends-at-a-preview) to your repository.

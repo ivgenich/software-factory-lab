@@ -124,6 +124,20 @@ class Outcome(unittest.TestCase):
         self.assertTrue(both.startswith("> **NEEDS_REVIEW: review this yourself before you merge it.** "))
         self.assertIn("still open. No test is known to run and fail on the old code.", both)
 
+    def test_what_the_reviewer_could_not_do_is_on_the_page(self) -> None:
+        def page(**more: object) -> list[str]:
+            said = APPROVED | {"summary": "I could not run\nmy own tests."} | more
+            return report.pr_body(DONE, PASSED, {}, 7, "u", said, False, {}, {}).splitlines()
+
+        rows = page(refused_calls=2)
+        self.assertIn("could not run all it wanted to", rows[1])
+        self.assertIn("> I could not run", rows)
+        self.assertTrue([row for row in rows if row.startswith("**Claude Code refused 2 of its commands")])
+        for known in (0, None):  # None: a file from before this was counted
+            rows = page(refused_calls=known)
+            self.assertIn("> my own tests.", rows)
+            self.assertNotRegex("\n".join(rows), "refused|all it wanted to")
+
 
 class Stopped(Repo):
     def test_a_check_that_was_stopped_or_did_not_start_did_not_fail(self) -> None:

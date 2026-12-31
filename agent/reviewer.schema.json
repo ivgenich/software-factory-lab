@@ -4,7 +4,7 @@
   "required": ["verdict", "summary", "findings"],
   "properties": {
     "verdict": {"type": "string", "enum": ["approve", "reject"]},
-    "summary": {"type": "string", "description": "What you checked and what it showed, in one to three plain sentences."},
+    "summary": {"type": "string", "description": "What you checked and what it showed, and what you wanted to check and could not, in one to three plain sentences. The owner reads it beside your verdict."},
     "findings": {
       "type": "array",
       "items": {

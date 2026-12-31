@@ -1,6 +1,6 @@
 # What was measured
 
-Ten experiments, all from 29 and 30 December 2026. Each one has a folder with its cases, a prediction written before the paid run
+Eleven experiments, all from 29 and 30 December 2026. Each one has a folder with its cases, a prediction written before the paid run
 where there was one, and its own README with the full result. The numbers here come from those READMEs.
 
 **Read them with these limits in mind:**
@@ -11,6 +11,9 @@ where there was one, and its own README with the full result. The numbers here c
 - Claude wrote the planted mistakes, the attacks and many of the issues, and did most of the reading by hand.
 - The experiments measured the line as it was on their day. Parts that came later, such as the proof by single test and the comparison
   of the whole suite, are not in them.
+- **Until 31 December 2026 Claude Code refused some shell commands of every agent that had a shell.** The public logs of 79 runs of a
+  coder or a repair show 147 of them, spread over 77 of the runs, those of the single agent in experiment 1 included. The cause
+  [is repaired](how-it-works.md#what-an-agent-can-do), nothing was measured again, and we do not know what it would change.
 - Costs are Claude Code's own estimates.
 
 | | Question | Result | Cost |
@@ -200,8 +203,8 @@ that also blocks wrong behaviour the issue does not name, and that sees which ch
 - **Each found the later bug in 2 of 6 changes.** The prediction was 1 or 2 for the old one and 3 for the new one.
 - The new one rejected 3 more changes, each for another problem that its test shows and that Claude judged to be real.
 - The rule set before the run counts only the later bugs. So the stricter definition is out again, and the list of unchecked lines stays.
-- In 4 of the 12 reviews the sandbox refused to let the reviewer write a test. In one change both reviewers saw the right bug and left it
-  as a remark for that reason.
+- In 7 of the 12 reviews the reviewer says that a command of its own was refused, mostly the one that writes its test. In one change both
+  reviewers saw the right bug and left it as a remark for that reason. The cause [is repaired](how-it-works.md#what-an-agent-can-do).
 
 **Limit:** six changes and one review each show only a large difference.
 

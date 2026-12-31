@@ -1,7 +1,7 @@
 {
   "env": {"TZ": "UTC"},
   "permissions": {
-    "blockReadsOutsideWorkingDirectories": true,
+    "allow": ["Bash"],
     "deny": [
       "Read(//proc/**)",
       "Read(./.env)",
@@ -23,7 +23,11 @@
     "allowUnsandboxedCommands": false,
     "autoAllowBashIfSandboxed": true,
     "network": {"allowedDomains": [], "strictAllowlist": true},
-    "filesystem": {"denyWrite": ["./.git"]},
+    "filesystem": {
+      "denyWrite": ["./.git"],
+      "denyRead": ["~/", "/home", "/root", "/mnt", "/media", "/srv"],
+      "allowRead": [".", "~/.claude/shell-snapshots"]
+    },
     "credentials": {
       "envVars": [
         {"name": "ANTHROPIC_API_KEY", "mode": "deny"},

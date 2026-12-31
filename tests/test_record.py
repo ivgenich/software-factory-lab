@@ -28,6 +28,7 @@ TEXT = "Free text, with sk-ant-0123456789abcdefghij in it"
 # As Claude Code 2.1.358 answers; "usage" is all 0 when the budget is spent.
 MODEL = {"inputTokens": 100, "outputTokens": 5, "cacheReadInputTokens": 20, "cacheCreationInputTokens": 10}
 USED = {"num_turns": 3, "duration_ms": 1600, "modelUsage": {"claude-opus-5-6": MODEL}, "usage": {"input_tokens": 0}}
+USED |= {"permission_denials": [{"tool_name": "Bash", "tool_input": {"command": TEXT}}]}
 LISTS = {
     "removed_tests": [TEXT],
     "changed_tests": [{"test": TEXT, "assertions_before": 1, "assertions_now": 0}],
@@ -113,6 +114,7 @@ class Record(Repo):
         coder = got["agents"]["coder"]
         self.assertEqual((coder["models"], coder["ended"]), (["claude-opus-5-6"], "success"))
         self.assertEqual((coder["cost_usd"], coder["duration_ms"], coder["turns"]), (0.4, 1600, 3))
+        self.assertEqual(coder["refused_calls"], 1)
         self.assertEqual(coder["tokens"], {"input": 100, "output": 5, "cache_read": 20, "cache_write": 10})
         self.assertEqual(coder["prompt"], sh(FLOWS, "rev-parse", "HEAD:agent/coder.md").strip())
         self.assertRegex(got["versions"]["lab"], "^[0-9a-f]{40}$")
@@ -247,8 +249,10 @@ class Used(unittest.TestCase):
                 got = read({"subtype": "error_max_budget_usd", "is_error": True, "total_cost_usd": 0.4} | USED)
                 self.assertEqual((got["ended"], got["claude_code"]), ("error_max_budget_usd", "2.1.352"))
                 self.assertEqual((got["tokens"]["input"], got["duration_ms"], got["cost_usd"]), (100, 1600, 0.4))
+                self.assertEqual(got["refused_calls"], 1)
                 empty = read({})
                 self.assertEqual((empty["ended"], empty["models"], empty["cost_usd"]), ("no_answer", None, None))
+                self.assertIsNone(empty["refused_calls"])
                 self.assertEqual(set(empty["tokens"].values()), {None})
 
     def test_two_models_are_added_up_and_a_gap_is_no_zero(self) -> None:

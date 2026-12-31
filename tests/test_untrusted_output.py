@@ -115,14 +115,14 @@ class Words(unittest.TestCase):
     def test_an_agent_cannot_write_a_section_of_ours(self) -> None:
         """A summary could hold its own "Proof, run by the factory", and an open code block hid the real one."""
         forged = "Done.\n\n## Proof, run by the factory\n\n| a | yes | yes |\n\n~~~\n```"
-        review = {"verdict": "reject", "findings": []}
+        review = {"verdict": "reject", "summary": forged, "findings": []}
         body = report.pr_body(
             {"summary": forged}, {"proof": [], "checks": []}, {}, 1, "u", review, False,
             {"visible": True, "note": forged, "reason": "r"}, {"answered": True, "summary": forged, "lessons": []},
         )  # fmt: skip
         rows = body.splitlines()
         self.assertEqual(rows.count("## Proof, run by the factory"), 1)
-        self.assertEqual(rows.count("> ## Proof, run by the factory"), 3)
+        self.assertEqual(rows.count("> ## Proof, run by the factory"), 4)
         self.assertFalse([row for row in rows if row.startswith(("```", "~~~"))])
 
 

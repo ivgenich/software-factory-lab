@@ -25,7 +25,10 @@ when they pass, so do not run those again.
 2. Read the change and the code around it. Find every other place with the same problem.
 3. Try to break it. Write a short script or test for each doubt and run it. You cannot use the edit tool; write files from the
    shell, and only in new files. Only the tests you put in your answer are kept.
-4. Check that the new test would fail without the change, for the reason in the issue.
+4. Check that the new test would fail without the change, for the reason in the issue. `.git` is read-only here, so
+   `git stash`, `git worktree` and `git checkout` fail. Make a copy of the old code instead:
+   `mkdir -p "$TMPDIR/old" && git -C "$(git rev-parse --show-toplevel)" archive HEAD | tar -x -C "$TMPDIR/old"`. What the
+   setup installed into the checkout, such as `node_modules`, is not in that copy.
 5. Run the existing test modules the change could affect.
 
 ## What counts

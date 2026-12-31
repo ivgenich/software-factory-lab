@@ -82,6 +82,22 @@ change and the reason stay on the run's page. "Re-run failed jobs" is there to s
 Do not read an approval as proof. The reviewer caught 10 of 10 mistakes that we had planted, but in
 [experiment 9](../experiments/009/README.md) only 3 of 13 real bugs in old changes. [Results](results.md) has the rest.
 
+## What an agent can do
+
+The coder, the repair, triage and the reviewer have a shell. What limits a command there is Claude Code's sandbox: no network, no key,
+and writing only in the checkout. [SECURITY.md](../SECURITY.md#the-keys) says more.
+
+Until 31 December 2026 Claude Code also refused commands that it could not read well enough by itself, such as a test file with a Python
+dict in a here-document, `PYTHONPATH=ext python ...` or a loop. It wants to ask a person about those, and in such a run nobody is there.
+The agents then tried another way or left the check out. We found this in the reviews of [experiment 11](../experiments/011/README.md)
+and then in the logs of the coders: 147 refused commands in 79 runs. We ran those 147 again without AI, and 1 of them is still refused.
+
+[`tests/test_agent_shell.py`](../tests/test_agent_shell.py) starts the real Claude Code on every pull request, with a small server in
+place of the model. It checks that ordinary commands run and that what has to stay shut does.
+
+When Claude Code still refuses something, the [record](#the-record-of-a-run) has the count. For the reviewer it is also in the draft pull
+request, beside the reviewer's own summary, because its approval then rests on less.
+
 ## Budget and limits
 
 `budget_usd` of a run (5 if you do not change it) is shared out like this:
@@ -103,8 +119,8 @@ Do not read an approval as proof. The reviewer caught 10 of 10 mistakes that we 
 ## The record of a run
 
 A run leaves the artifact `record`. Its `record.json` has the outcome and reasons, what each agent used, versions, counts of tests,
-checks and findings, and hashes, but no text of an issue or an agent. It is written before you approve and stays true when you never
-do. The publish job adds `record-final`, with the approval and the pull request.
+checks, findings and refused commands, and hashes, but no text of an issue or an agent. It is written before you approve and stays true
+when you never do. The publish job adds `record-final`, with the approval and the pull request.
 
 What is not known is null. Nothing reads the record to decide anything, and a record that cannot be written stops nothing. GitHub
 deletes it with the run's other artifacts, after 90 days unless the repository's settings say otherwise.
@@ -150,8 +166,8 @@ pytest and Vitest were tested with recorded reports and tried in the jail. No re
 - `targets/`: the settings and the notes for each target repository.
 - `experiments/`: what was measured, with cases, predictions and results. Started by hand, without a key to any target.
 - `docs/`: these pages, and the template for a target.
-- `tests/`: run them with Python 3.12 or later. Some are skipped when bubblewrap or pytest is missing. Every pull request here
-  runs them, with `ruff`.
+- `tests/`: run them with Python 3.12 or later. Some are skipped when bubblewrap, pytest or Claude Code is missing. Every pull
+  request here runs them, with `ruff`.
 
 ```sh
 python3 -B -m unittest discover -s tests

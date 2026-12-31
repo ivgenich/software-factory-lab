@@ -93,6 +93,7 @@ def agent(file: Path, prompt: str) -> dict[str, Any] | None:
         "cost_usd": number(found.get("cost_usd")),
         "duration_ms": number(found.get("duration_ms")),
         "turns": number(found.get("turns")),
+        "refused_calls": number(found.get("refused_calls")),
         "tokens": {name: number(tokens.get(name)) for name in ("input", "output", "cache_read", "cache_write")},
     }
 

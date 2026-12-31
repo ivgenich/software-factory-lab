@@ -227,7 +227,7 @@ def needs_review(
     return found
 
 
-def banner(needs: dict[str, str], verify: dict[str, Any]) -> str:
+def banner(needs: dict[str, str], verify: dict[str, Any], review: dict[str, Any]) -> str:
     """The outcome at the top of a pull request."""
     if needs:
         return f"> **{NEEDS_REVIEW}: review this yourself before you merge it.** {' '.join(needs.values())}"
@@ -236,13 +236,14 @@ def banner(needs: dict[str, str], verify: dict[str, Any]) -> str:
         f"> **{CHECKS_PASSED}.** A test that failed on the old code passes now, the target's checks pass, and a second "
         "agent found nothing that blocks the change. None of this replaces your own review."
         + ("" if compared else " The target's whole test suite was not, or not wholly, compared: see below.")
+        + (" The second agent could not run all it wanted to: see below." if review.get("refused_calls") else "")
     )
 
 
 def reviewed(
     review: dict[str, Any], repaired: bool, proof: dict[str, Any] | None = None, after: dict[str, Any] | None = None
 ) -> list[str]:
-    """What the reviewer said, whether its tests show it, and what became of it."""
+    """What the reviewer said, whether it could do its work, whether its tests show it, and what became of it."""
     found = review["findings"]
     states, later = ({r["finding"]: r for r in (p or {}).get("findings", [])} for p in (proof, after))
     rows = [
@@ -260,7 +261,13 @@ def reviewed(
         )
     else:
         first = "A second agent found the problems below, and no repair passed the checks. THEY ARE STILL OPEN."
-    return [first, "", *rows]
+    said = [first, ""]
+    if refused := review.get("refused_calls"):
+        why = "so it may not have checked all it wanted to"
+        said += [f"**Claude Code refused {refused} of its commands or file reads**, {why}.", ""]
+    if review.get("summary"):
+        said += ["In its own words:", "", quoted(review["summary"]), ""]
+    return [*said, *rows]
 
 
 def release_note(note: dict[str, Any]) -> list[str]:
@@ -304,7 +311,7 @@ def pr_body(
     return "\n".join(
         [
             MARK,
-            banner(needs_review(review, repaired, verify, result), verify),
+            banner(needs_review(review, repaired, verify, result), verify, review),
             "",
             "## What and why",
             "",
