@@ -74,7 +74,9 @@ class Grade(unittest.TestCase):
                 row = history_experiment.grade(plan, 1, repo, commits[2], json.loads(json.dumps(found)))
         self.assertEqual(row["findings"][0]["same_as"], [commits[2][:8]])
         self.assertEqual(row["findings"][1]["runs"], {})
-        self.assertIn("| 1 | reject | $0.50 | 1 | 1 | 1 of 1 | 1 | it is 1 |", history_experiment.table(plan, [row]))
+        self.assertIn(
+            "| 1 | reject | $0.50 | 1 | 1 | 1 of 1 | 1 of 1 | 1 | it is 1 |", history_experiment.table(plan, [row])
+        )
 
 
 if __name__ == "__main__":
