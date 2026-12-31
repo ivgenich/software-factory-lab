@@ -16,7 +16,7 @@
           "place": {"type": "string", "description": "file.py:line"},
           "problem": {"type": "string"},
           "evidence": {"type": "string", "description": "What you ran, what came out and what should have. Empty for a note without a run."},
-          "test": {"type": "string", "description": "For a blocking finding: the whole source of the test module that shows it. Empty for a note."}
+          "test": {"type": "string", "description": "The whole source of the test module that shows the problem: for a blocking finding, and for a note about something you ran that came out wrong. Else empty."}
         }
       }
     }

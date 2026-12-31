@@ -43,7 +43,7 @@ def lessons_task(run: Path, repo: Path, issue: str) -> str:
     """The blocking findings, the change they are about, and what the coder did with them."""
     chosen = publish.pick(run)
     gate.apply_patch(chosen / "change.patch", repo)
-    found = [f for f in publish.read(run / "review.json").get("findings", []) if f["severity"] == "blocking"]
+    found = [f for f in publish.review_of(run).get("findings", []) if f["severity"] == "blocking"]
     rows = [f"{n}. {f['place']}: {f['problem']}\n   Evidence: {f['evidence']}" for n, f in enumerate(found, 1)]
     if chosen != run:
         said = publish.read(chosen / "result.json").get("assumptions", [])

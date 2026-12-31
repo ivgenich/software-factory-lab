@@ -190,14 +190,20 @@ def needs_review(
     too long to compare or breaks that were not tried, stands in its section and marks nothing.
     """
     found = {}
+    # The reviewer approved, and then its own test showed that one of its notes is true: see review.promoted().
+    noted = review.get("promoted") and len(review["promoted"]) == sum(
+        f["severity"] == "blocking" for f in review["findings"]
+    )
     if review.get("verdict") != "approve" and repaired:
+        first = "A test showed one of the reviewer's notes on" if noted else "The reviewer blocked"
         found["repair_not_reviewed"] = (
-            "The reviewer blocked the first version. This is the coder's repair of it: it passed the checks, but it "
+            f"{first} the first version. This is the coder's repair of it: it passed the checks, but it "
             "was not reviewed again."
         )
     elif review.get("verdict") != "approve":
+        first = "A test shows one of the reviewer's notes on" if noted else "The reviewer blocked"
         found["review_blocked"] = (
-            "The reviewer blocked this change, and no repair of it passed the checks. What it found is still open."
+            f"{first} this change, and no repair of it passed the checks. What it found is still open."
         )
     for name, yes, words in (
         ("weaker_evidence", proven(verify) != "failed_before", "No test is known to run and fail on the old code."),
@@ -248,6 +254,7 @@ def reviewed(
     states, later = ({r["finding"]: r for r in (p or {}).get("findings", [])} for p in (proof, after))
     rows = [
         f"- {f['severity']}, `{line(f['place']).replace('`', '')}`: {line(f['problem'])}"
+        + (" The reviewer called this a note." if n in review.get("promoted", []) else "")
         + (shown(states.get(n, {}), later.get(n, {}), repaired) if f["severity"] == "blocking" else "")
         for n, f in enumerate(found, 1)
     ]
