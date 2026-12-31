@@ -57,6 +57,9 @@ for name in GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMAR
 	TARGET TARGET_DIR ROLE PROMPT MODEL EFFORT BUDGET_USD MAX_TURNS FACTORY_JAIL CLAUDE_CODE_VERSION PYTHONPATH; do
 	hide+=(-u "$name")
 done
+# What limits a shell command is the sandbox in settings.json. Without "allow" there, dontAsk also refuses what Claude Code
+# cannot read well enough by itself, such as a test file with a Python dict in a here-document. The setting
+# "blockReadsOutsideWorkingDirectories" does the same to "export X=$PWD", so "denyRead" hides the same folders instead.
 code=0
 env "${hide[@]}" claude --bare -p \
 	--setting-sources user --settings "$here/settings.json" --strict-mcp-config \

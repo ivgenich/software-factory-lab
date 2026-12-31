@@ -31,12 +31,15 @@ jobs:
           pip install --quiet ruff==0.16.9
           ruff check --no-cache .
           ruff format --check --no-cache .
-      - name: The jail, for the tests that try to leave it
+      - name: The jail and the agents' sandbox, for the tests that try to leave them
+        env:
+          CLAUDE_CODE_VERSION: "2.1.352"
         run: |
-          sudo apt-get install -y -qq bubblewrap || { sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap; }
+          sudo apt-get install -y -qq bubblewrap socat || { sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat; }
           # Ubuntu 24.04 stops bubblewrap unless this is off
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           bwrap --unshare-all --ro-bind / / true
+          npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
       - run: python3 -B -m unittest discover -s tests
 
   # The cases of experiment 6: only that the real fix, and nothing less, passes.

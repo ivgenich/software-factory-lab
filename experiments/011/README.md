@@ -61,8 +61,11 @@ refused it. Together $9.73.
 - **The 3 extra rejections were for real problems**, none of them the bug that was repaired later. The old reviewer named all three as well,
   as remarks. Claude judged this by reading, and knew which reviewer had written what.
 - **The list of breaks led to two remarks** about lines that no test checks, and to no blocking finding.
-- **In 4 of the 12 reviews the sandbox refused to let the reviewer write a test file.** In case 6 it did so to both reviewers, and both
-  then left the right bug as a remark because they could not run it. We have not looked for the cause yet.
+- **In 7 of the 12 reviews the reviewer says that a command of its own was refused**, mostly the one that writes its test file. In case 6
+  this happened to both reviewers, and both then left the right bug as a remark because they could not run it.
+
+Corrected on 31 December 2026: this page said 4 of the 12, and that the sandbox did it. It was Claude Code's permission check, which our
+settings left on. [The cause is repaired](../../docs/how-it-works.md#what-an-agent-can-do), and the numbers here are from before that.
 
 Some problems that the reviewers named are still in the target today. The owner gets them in private, and the reviews are only encrypted
 in the logs.

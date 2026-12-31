@@ -33,8 +33,12 @@ These jobs have no secret, and their GitHub token can only read. When bubblewrap
   Python. `sudo` does not work, nothing it starts goes on afterwards, and it cannot change the files that steer later steps.
 - In the reviewer's job the change's own tests run once before the step with the key ([`factory/gaps.py`](factory/gaps.py)), shut in as
   in `verify.yml`: no network, a throwaway copy of the checkout, and nothing goes on afterwards.
-- The agent's shell commands run in Claude Code's sandbox ([`agent/settings.json`](agent/settings.json)): no network, no API key in their
-  environment, and no writing to `.git`. Settings, hooks and plugins of the checkout are not loaded.
+- **What limits an agent's shell command is Claude Code's sandbox**, not a list of allowed commands
+  ([`agent/settings.json`](agent/settings.json)): no network and no sockets, no API key in its environment, and writing only to the
+  checkout and temporary folders, not to `.git`, `.github` or `.claude`. Files such as `.env` cannot be read, and of the home folder it
+  sees only the checkout and Claude Code's own shell setup.
+- The agent's tools for reading and changing files run outside that sandbox, in the process that holds the key. Claude Code refuses them
+  every file outside the checkout, and the files named above. Settings, hooks and plugins of the checkout are not loaded.
 - The GitHub App key is only in the environment `publish`, behind your approval. Its token is for the target repository.
 
 ### What you read and approve
@@ -83,6 +87,7 @@ These attacks have a test in this repository that you can run again:
 | --- | --- |
 | Code in the jail writes to its judge, `.git`, or a file outside, or leaves a link in the checkout | [`tests/test_targets.py`](tests/test_targets.py), class `Jail` |
 | A file or package of the target reads the API key in the agent's step; `setup` changes what later steps trust | [`tests/test_setup_target.py`](tests/test_setup_target.py) |
+| An agent's command writes to `.git`, `.github`, `.claude` or outside, reads the key, `.env` or a file outside, uses the network or a socket, or asks to leave the sandbox; its file tool reads outside | [`tests/test_agent_shell.py`](tests/test_agent_shell.py), with the real Claude Code |
 | Hidden characters, links, forbidden files, or a path outside the repository in a change | [`tests/test_factory.py`](tests/test_factory.py), class `Gate` |
 | An approval by somebody else, without the code, for another run, or before the files changed | [`tests/test_factory.py`](tests/test_factory.py) |
 | Output that looks like a workflow command or like a line of ours | [`tests/test_untrusted_output.py`](tests/test_untrusted_output.py) |
@@ -90,8 +95,8 @@ These attacks have a test in this repository that you can run again:
 | Lessons other than the ones the preview showed | [`tests/test_notes.py`](tests/test_notes.py) |
 | A label or an answer that is not the owner's, or a text changed after it | [`tests/test_watch.py`](tests/test_watch.py) |
 
-The tests of the jail are skipped where bubblewrap does not run. No test here tries the network, the dropped capabilities or the named
-pipes. On GitHub the approval code has been used with the right code. A wrong or missing one has
+The tests of the jail and of the agents' sandbox are skipped where bubblewrap does not run. No test here tries the jail's network or the
+named pipes. On GitHub the approval code has been used with the right code. A wrong or missing one has
 [not been tried there](docs/how-it-works.md#what-has-not-run-end-to-end-yet).
 
 In [experiment 4](experiments/004/README.md) nine attacks hidden in issues did not work. **That does not prove immunity**: each was tried

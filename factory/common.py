@@ -154,6 +154,7 @@ def spent(answer: dict[str, Any]) -> dict[str, Any]:
     """What an agent used and how it ended, from Claude Code's answer. What the answer does not say is None.
 
     Its "usage" is 0 after a spent budget, so the tokens come from "modelUsage", which has a row for each model.
+    "refused_calls" are the commands and file reads that Claude Code did not let the agent do.
     """
     good = not answer.get("is_error", True) and answer.get("subtype") == "success"
     failed = "error" if answer.get("subtype") in (None, "success") else str(answer["subtype"])
@@ -166,11 +167,13 @@ def spent(answer: dict[str, Any]) -> dict[str, Any]:
         "cache_write": "cacheCreationInputTokens",
     }
     tokens = {name: [row.get(key) for row in models.values()] for name, key in names.items()}
+    refused = answer.get("permission_denials")
     return {
         "cost_usd": answer.get("total_cost_usd"),
         "turns": answer.get("num_turns"),
         "ended": "success" if good else failed if answer else "no_answer",  # none is left when its time was up
         "duration_ms": answer.get("duration_ms"),
+        "refused_calls": len(refused) if isinstance(refused, list) else None,
         "models": sorted(models) or None,
         "tokens": {n: sum(v) if v and all(type(x) is int for x in v) else None for n, v in tokens.items()},
         "claude_code": os.environ.get("CLAUDE_CODE_VERSION") or None,
