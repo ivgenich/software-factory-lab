@@ -197,7 +197,7 @@ jobs:
   # A script runs the reviewer's own tests. It drops no finding: it only says which ones a test shows.
   prove:
     needs: [intake, verify, review]
-    if: ${{ !cancelled() && needs.verify.outputs.ok == 'true' && needs.review.outputs.verdict == 'reject' }}
+    if: ${{ !cancelled() && needs.verify.outputs.ok == 'true' && (needs.review.outputs.verdict == 'reject' || needs.review.outputs.tests > 0) }}
     uses: ./.github/workflows/prove.yml
     permissions:
       contents: read
@@ -209,9 +209,10 @@ jobs:
       sha: ${{ needs.intake.outputs.base_sha }}
       python: ${{ needs.intake.outputs.python }}
 
+  # Also for a note, when the reviewer's own test shows it.
   repair:
     needs: [intake, check, verify, review, prove]
-    if: ${{ !cancelled() && needs.check.result == 'success' && needs.verify.outputs.ok == 'true' && needs.review.outputs.verdict == 'reject' }}
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.verify.outputs.ok == 'true' && (needs.review.outputs.verdict == 'reject' || needs.prove.outputs.notes > 0) }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read
@@ -277,8 +278,8 @@ jobs:
 
   # The checks passed and the reviewer still found something: what would have caught it earlier?
   lessons:
-    needs: [intake, check, verify, review, repair, verify-repair]
-    if: ${{ !cancelled() && needs.check.result == 'success' && needs.verify.outputs.ok == 'true' && needs.review.outputs.verdict == 'reject' }}
+    needs: [intake, check, verify, review, prove, repair, verify-repair]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.verify.outputs.ok == 'true' && (needs.review.outputs.verdict == 'reject' || needs.prove.outputs.notes > 0) }}
     uses: ./.github/workflows/agent.yml
     permissions:
       contents: read

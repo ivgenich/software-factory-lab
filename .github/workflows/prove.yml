@@ -13,6 +13,10 @@ on:
       repo: {type: string, required: true}
       sha: {type: string, required: true}
       python: {type: string, required: true}
+    outputs:
+      notes:
+        description: How many of the reviewer's notes its tests show, empty when nothing ran
+        value: ${{ jobs.prove.outputs.notes }}
 
 permissions: {}
 
@@ -32,6 +36,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      notes: ${{ steps.prove.outputs.notes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,6 +79,7 @@ jobs:
           # Ubuntu 24.04 stops bubblewrap unless this is off
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: The reviewer's tests
+        id: prove
         run: |
           PYTHONPATH=factory python -m factory.prove --target "$TARGET" --patch build/change.patch \
             --review review/review.json --repo target --out proof/proof.json

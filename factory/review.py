@@ -55,6 +55,7 @@ def repair(repo: Path, patch: Path, issue: str, found: dict[str, Any], proof: di
     """Apply and stage the change; return the coder's task with the blocking findings."""
     gate.apply_patch(patch, repo)
     first, _, data = issue.partition("\n")
+    found = promoted(found, proof)
     states = {row["finding"]: row["state"] for row in (proof or {}).get("findings", [])}
     blocking = [(f, states.get(n)) for n, f in enumerate(found["findings"], 1) if f["severity"] == "blocking"]
     rows = [finding(n, f, state) for n, (f, state) in enumerate(blocking, 1)]
@@ -124,6 +125,22 @@ def read(answer: Any) -> dict[str, Any]:
     return out | {"verdict": "reject" if shown else "approve", "summary": form["summary"], "findings": findings}
 
 
+def promoted(found: dict[str, Any], proof: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The review after a script ran its tests: a note whose test shows a problem blocks as well.
+
+    The reviewer judged those as harmless or outside the issue. The coder looks at them once and can still leave the
+    code as it is and say why. "promoted" holds their numbers.
+    """
+    if judged(found)[0] == REVIEW_FAILED:
+        return found
+    shown = {row["finding"] for row in (proof or {}).get("findings", []) if row["state"] == "shown"}
+    raised = [n for n, f in enumerate(found["findings"], 1) if f["severity"] == "note" and n in shown]
+    if not raised:
+        return found
+    findings = [f | {"severity": "blocking"} if n in raised else f for n, f in enumerate(found["findings"], 1)]
+    return found | {"verdict": "reject", "findings": findings, "promoted": raised}
+
+
 def judged(found: dict[str, Any]) -> tuple[str, str]:
     """(outcome, why it failed) of what review.json holds. A file that is missing or does not add up is a failure."""
     if found.get("verdict") is None:
@@ -160,7 +177,9 @@ def main() -> None:
         answer = {}
     found = read(answer)
     write_json(args.out, found | {"patch_sha256": sha256(args.patch) if args.patch else None})
-    set_output(verdict=found["verdict"] or "")
+    # Whether a script has something to run: also an approving review can hold a note with a test.
+    tests = sum(bool(f["test"].strip()) for f in found["findings"])
+    set_output(verdict=found["verdict"] or "", tests=str(tests))
 
 
 if __name__ == "__main__":

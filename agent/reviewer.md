@@ -35,10 +35,11 @@ when they pass, so do not run those again.
 
 - `blocking`: the issue is not solved, or something that worked is now broken. You ran something that shows it, and you give the
   input, what came out and what should have come out.
-- `note`: anything else worth the owner's time. At most three.
+- `note`: anything else worth the owner's time. At most three. When you ran something and it came out wrong, give its test
+  too: the coder then looks at it once.
 
-Every blocking finding needs a test that shows it, in `test`: the whole source of one module of the repository's own test kind. A
-script, not you, runs it on this change and on the old code.
+Every blocking finding needs a test that shows it, and so does a note about something you ran, in `test`: the whole source of
+one module of the repository's own test kind. A script, not you, runs it on this change and on the old code.
 
 - It fails on this change because of the problem, and will pass once the problem is solved. Check what should come out, not
   which code or wording gets there.
