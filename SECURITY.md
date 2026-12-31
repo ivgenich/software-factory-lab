@@ -77,6 +77,7 @@ These jobs have no secret, and their GitHub token can only read. When bubblewrap
 - **The experiment workflows lack some of this.** There `setup` is not shut in, also in jobs that get the Claude key later, and
   none of them turns the jail on. They have no key to any target. Start them only on cases you trust.
 - **Lessons** become instructions for later agents once you merge them. Read each one as an instruction.
+  One that comes from a bug you reported may repeat text of the issue you named, whoever wrote it.
 - With start by label, a text changed in the usually short time between the check of the label and `intake` is not noticed.
 
 ## What has been tried
@@ -93,6 +94,7 @@ These attacks have a test in this repository that you can run again:
 | Output that looks like a workflow command or like a line of ours | [`tests/test_untrusted_output.py`](tests/test_untrusted_output.py) |
 | A verdict on one patch used for another; a command that prints without end | [`tests/test_same_patch.py`](tests/test_same_patch.py) |
 | Lessons other than the ones the preview showed | [`tests/test_notes.py`](tests/test_notes.py) |
+| A refusal or a bug report that is not the owner's | [`tests/test_learn.py`](tests/test_learn.py) |
 | A label or an answer that is not the owner's, or a text changed after it | [`tests/test_watch.py`](tests/test_watch.py) |
 
 The tests of the jail and of the agents' sandbox are skipped where bubblewrap does not run. No test here tries the jail's network or the

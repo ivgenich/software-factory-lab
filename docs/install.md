@@ -162,6 +162,13 @@ tried in the jail, and no real target uses them yet.
 - `triage_setup: false` starts triage without the target's `setup`. That saves its time in each run, but triage can then only read the
   code and not try it. [Experiment 3](../experiments/003/README.md) measured triage with the setup.
 
+## Lessons from what you refuse
+
+With the repository variable `FACTORY_LEARN` = `on`, `watch.yml` also starts `Learn` when you
+[refuse a change or report a bug in one](how-it-works.md#release-note-and-lessons). It waits until you have written nothing more for 10
+minutes, looks back 7 days, starts at most 5 in 24 hours and spends at most $0.25 on each. New words from you start it again. It opens a
+draft pull request with the lessons in your fork. By hand, start `Learn` with the number of the pull request, or the id of the run.
+
 ## Start by label, and again after an answer
 
 Both are off in a new copy, and each has its own repository variable:

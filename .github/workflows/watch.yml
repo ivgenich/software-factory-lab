@@ -1,5 +1,6 @@
 # Starts the factory for an issue the owner gave the label `factory`. Off until the repository variable FACTORY_AUTOSTART is `on`.
 # With FACTORY_RERUN `on` too, also for one whose stopped run the owner answered. By hand it only prints what it would start.
+# With FACTORY_LEARN `on`, it also starts learn.yml for what the owner said about a change they refused or found a bug in.
 name: Watch
 
 on:
@@ -15,19 +16,25 @@ concurrency:
 
 jobs:
   watch:
-    if: ${{ github.event_name == 'workflow_dispatch' || vars.FACTORY_AUTOSTART == 'on' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.FACTORY_AUTOSTART == 'on' || vars.FACTORY_LEARN == 'on' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       actions: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      TARGET: ${{ vars.FACTORY_TARGET || (github.repository == 'ivgenich/software-factory-lab' && 'coach-mcp-for-garmin' || 'no-target-given') }}
+      START: ${{ github.event_name == 'schedule' && '--start' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - env:
-          GITHUB_TOKEN: ${{ github.token }}
-          TARGET: ${{ vars.FACTORY_TARGET || (github.repository == 'ivgenich/software-factory-lab' && 'coach-mcp-for-garmin' || 'no-target-given') }}
+      - name: Issues to start
+        if: ${{ github.event_name == 'workflow_dispatch' || vars.FACTORY_AUTOSTART == 'on' }}
+        env:
           ANSWERS: ${{ vars.FACTORY_RERUN == 'on' && '--answers' || '' }}
-          START: ${{ github.event_name == 'schedule' && '--start' || '' }}
         run: python3 -B -m factory.watch --target "$TARGET" $ANSWERS $START
+      - name: Changes to learn from
+        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || vars.FACTORY_LEARN == 'on') }}
+        run: python3 -B -m factory.learn watch --target "$TARGET" $START
