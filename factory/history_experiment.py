@@ -1,6 +1,6 @@
 """The reviewer reads old changes of the target as they were on their day. Bugs found in them later are the answer key.
 
-    python -m factory.history_experiment matrix --experiment 009 [--round first]
+    python -m factory.history_experiment matrix --experiment 009 [--round price]
     python -m factory.history_experiment prepare --experiment 009 --case 3 --repo DIR --fix DIR --out FILE
     python -m factory.history_experiment grade --experiment 009 --case 3 --clone DIR --now COMMIT \\
         --review FILE [--arm old] --out FILE
@@ -106,6 +106,7 @@ def main() -> None:
             matrix=json.dumps(matrix(plan, args.round)),
             parallel=str(wanted["parallel"]),
             cap=str(experiment.cap(plan, args.round)),
+            effort=plan.get("effort", "medium"),
         )
         set_output(repo=load_target(plan["target"])["repo"], target=plan["target"])
     elif args.step == "prepare":
