@@ -81,7 +81,7 @@ A review that ran out of time or budget, or gave no usable answer, ends in REVIE
 change and the reason stay on the run's page. "Re-run failed jobs" is there to start the review again.
 
 Do not read an approval as proof. The reviewer caught 10 of 10 mistakes that we had planted, but in
-[experiment 9](../experiments/009/README.md) only 3 of 13 real bugs in old changes. [Results](results.md) has the rest.
+old changes it found only 5 of 19 real bugs, and [7 with more effort](../experiments/012/README.md). [Results](results.md) has the rest.
 
 ## What an agent can do
 

@@ -13,7 +13,7 @@ where there was one, and its own README with the full result. The numbers here c
   of the whole suite, are not in them.
 - **Until 31 December 2026 Claude Code refused some shell commands of every agent that had a shell.** The public logs of 79 runs of a
   coder or a repair show 147 of them, spread over 77 of the runs, those of the single agent in experiment 1 included. The cause
-  [is repaired](how-it-works.md#what-an-agent-can-do), nothing was measured again, and we do not know what it would change.
+  [is repaired](how-it-works.md#what-an-agent-can-do). Only the reviewer was measured again, in experiment 12.
 - Costs are Claude Code's own estimates.
 
 | | Question | Result | Cost |
@@ -29,6 +29,7 @@ where there was one, and its own README with the full result. The numbers here c
 | [9](#9-would-the-reviewer-have-seen-the-bugs-that-were-found-later) | Does the reviewer find real old bugs? | 3 of 13 | $6.90 |
 | [10](#10-what-happens-with-vague-issues) | What happens with vague issues? | 9 of 10 right fixes, through the whole line | $22.59 |
 | [11](#11-does-a-stricter-reviewer-find-more-old-bugs) | Does a stricter reviewer find more old bugs? | No: 2 of 6, as before. It blocked 3 more real problems | $9.73 |
+| [12](#12-does-more-thinking-find-more-old-bugs) | Does more thinking find more old bugs? | 7 of 19, before 5 of 19: too little to change the line | about $11 |
 
 ## 1. Is the factory better than one agent?
 
@@ -207,6 +208,18 @@ that also blocks wrong behaviour the issue does not name, and that sees which ch
   reviewers saw the right bug and left it as a remark for that reason. The cause [is repaired](how-it-works.md#what-an-agent-can-do).
 
 **Limit:** six changes and one review each show only a large difference.
+
+## 12. Does more thinking find more old bugs?
+
+[Experiment 12](../experiments/012/README.md). The 19 old changes of experiments 9 and 11 once more, with high effort instead of medium and
+without the refused commands.
+
+- **It found the later bug in 7 of 19**, before it was 5. In 2 more it saw the bug and left it as a remark; before, in 4.
+- The prediction was 8. The rule set before the run asks for 8 to go on with high effort, so the line stays at medium.
+- None of its 14 blocking findings was wrong, as Claude judged them. A review cost about the same as at medium.
+- One review ran out of time. It counts as nothing found.
+
+**Limit:** two settings changed together, and with one review each, 7 against 5 can be chance.
 
 ## Runs on a private TypeScript repository
 
