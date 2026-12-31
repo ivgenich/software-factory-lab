@@ -1,0 +1,91 @@
+{
+  "repo": "pydantic/pydantic",
+  "owner": "nobody",
+  "app_login": "nobody[bot]",
+  "python": "3.12",
+  "rules_file": "docs/contributing.md",
+  "release_note_language": "English",
+  "setup": [
+    [
+      "python",
+      "-m",
+      "pip",
+      "install",
+      "--quiet",
+      "uv==0.11.32"
+    ],
+    [
+      "env",
+      "UV_PYTHON_INSTALL_DIR=/var/tmp/python",
+      "uv",
+      "venv",
+      "-q",
+      "-p",
+      "3.11",
+      "/var/tmp/case"
+    ],
+    [
+      "uv",
+      "pip",
+      "install",
+      "-q",
+      "-p",
+      "/var/tmp/case/bin/python",
+      "--exclude-newer",
+      "2024-02-09T23:59:59Z",
+      "pytest<8",
+      "dirty-equals",
+      "pytest-mock",
+      "pytest-examples",
+      "jsonschema",
+      "faker",
+      "pytz",
+      "email-validator",
+      "."
+    ],
+    [
+      "uv",
+      "pip",
+      "uninstall",
+      "-q",
+      "-p",
+      "/var/tmp/case/bin/python",
+      "pydantic"
+    ],
+    [
+      "/var/tmp/case/bin/python",
+      "-c",
+      "import os,site; open(site.getsitepackages()[0]+'/checkout.pth','w').write(os.getcwd())"
+    ],
+    [
+      "git",
+      "clean",
+      "-qfdx"
+    ]
+  ],
+  "base_branch_pattern": "^$",
+  "forbidden_paths": [],
+  "allowed_exceptions": [],
+  "test_paths": [
+    "tests/test_*.py"
+  ],
+  "max_files": 99,
+  "max_changed_lines": 9999,
+  "test_format": "pytest",
+  "review_test_name": "test_review_finding_{number}.py",
+  "test_command": [
+    "/var/tmp/case/bin/python",
+    "-B",
+    "-m",
+    "pytest",
+    "-q",
+    "-p",
+    "no:cacheprovider",
+    "-o",
+    "addopts=",
+    "--junitxml={report}",
+    "{path}"
+  ],
+  "test_cwd": ".",
+  "checks": []
+}

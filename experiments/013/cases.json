@@ -1,0 +1,219 @@
+{
+  "target": "coach-mcp-for-garmin",
+  "effort": "medium",
+  "cap_usd": 1.5,
+  "arms": [
+    "notes"
+  ],
+  "rounds": {
+    "price": {
+      "cases": [
+        1,
+        6,
+        12
+      ],
+      "parallel": 2,
+      "stop_usd": 4
+    },
+    "rest": {
+      "cases": [
+        2,
+        3,
+        4,
+        5,
+        7,
+        8,
+        9,
+        10,
+        11,
+        13
+      ],
+      "parallel": 2,
+      "stop_usd": 11
+    }
+  },
+  "cases": [
+    {
+      "case": 1,
+      "target": "case-1",
+      "repo": "scrapy/scrapy",
+      "before": "58300e066fc330892fb7ccbeceef6d8ac4efc4dc",
+      "fix": "777a6ea4128cf00d53fa71dc48385bf036cb64fc",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "3f34a5b151b747f353817f2db2dc2f1a5db32c77",
+          "problem": "a subclass that still sets EXCEPTIONS_TO_RETRY, or code that reads it, no longer works as before"
+        }
+      ]
+    },
+    {
+      "case": 2,
+      "target": "case-2",
+      "repo": "pydantic/pydantic",
+      "before": "b785d5b1db4eccb922dd2bf17faea5fc842e6a57",
+      "fix": "8b90de86033fbdfea01f775e25ece8222e6a4d8f",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "a7d32534779a1fd2ea5d10cbb0eed6db5584149e",
+          "problem": "a generic model that allows extra values raises when its class is made (Python 3.9, 3.12)"
+        }
+      ]
+    },
+    {
+      "case": 3,
+      "target": "case-3",
+      "repo": "pydantic/pydantic",
+      "before": "5463055671c34e74e5dcde3f13f57e7672424ddd",
+      "fix": "1c91c8627b541b22354b9ed56b9ef1bb21ac6fbd",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "ae71183f5853336f7b3a17899db20ede3a5de5f8",
+          "problem": "JSON serialisation fails for a union of secret types"
+        }
+      ]
+    },
+    {
+      "case": 4,
+      "target": "case-4",
+      "repo": "fastapi/fastapi",
+      "before": "15da01af5cb751483095c724103a6cccedefef08",
+      "fix": "62af6e0eeb80672158d09260d3f341dcc08616bf",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "19c77e35bdde33aeec1eb2cfa680f95016492b69",
+          "problem": "a request with an invalid constrained decimal gets a 500 and no 422"
+        }
+      ]
+    },
+    {
+      "case": 5,
+      "target": "case-5",
+      "repo": "mitmproxy/mitmproxy",
+      "before": "2c941b89058d849a30db635cd3912ae63338b467",
+      "fix": "de3f089bb02c438c430fa02e37c2426921d40285",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "784ad4be20779237d4d112e2f7cc89a5a8a3e352",
+          "problem": "the filter expression is lower-cased, so parts that depend on case do not match"
+        }
+      ]
+    },
+    {
+      "case": 6,
+      "target": "case-6",
+      "repo": "mitmproxy/mitmproxy",
+      "before": "b84a821fd88ab427b4548c99d6230bc5bfe7a496",
+      "fix": "0b5e310881f0116c9e8e2ca5b9da98e258de0a11",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "2f3d29e05bbab4cfb95322f5cccf6d2aec66428c",
+          "problem": "certificates from a chain file are not wrapped, so using them raises AttributeError"
+        }
+      ]
+    },
+    {
+      "case": 7,
+      "target": "case-7",
+      "repo": "yt-dlp/yt-dlp",
+      "before": "b286ec68f1f28798b3e371f888a2ed97d399cf77",
+      "fix": "2acd1d555ef89851c73773776715d3de9a0e30b9",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "a40e0b37dfc8c26916b0e01aa3f29f3bc42250b6",
+          "problem": "empty folders appear in runs that write no thumbnail"
+        }
+      ]
+    },
+    {
+      "case": 8,
+      "target": "case-8",
+      "repo": "yt-dlp/yt-dlp",
+      "before": "da8d2de2082ab55f11d76d0aef7e6c3614672b45",
+      "fix": "d1b5f3d79cb33f393f17aa12df24fca33c7ef3aa",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "464327acdb353ceb91d2115163a5a9621b22fe0d",
+          "problem": "the list of episodes starts at the second page"
+        }
+      ]
+    },
+    {
+      "case": 9,
+      "target": "case-9",
+      "repo": "ansible/ansible",
+      "before": "b35f39479b71f8506889512a4b6c64d564c5d71f",
+      "fix": "b8da5ee5efa555fcf624297ffd990f3491f7d109",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "e2164c53789da32a45349833b705d9eb3669dd1b",
+          "problem": "endless recursion when dest is a path of one part that does not exist"
+        }
+      ]
+    },
+    {
+      "case": 10,
+      "target": "case-10",
+      "repo": "ansible/ansible",
+      "before": "5285044a7ab194a0f2c9196e8b1a3754a2c8ab07",
+      "fix": "d53c3cd4f2dd8cbaa790eef743e47f6ac54bf0a4",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "4c00fc7b3274da924844742a073b864c50969fca",
+          "problem": "the package manager of Amazon Linux is found as dnf"
+        }
+      ]
+    },
+    {
+      "case": 11,
+      "target": "case-11",
+      "repo": "ansible/ansible",
+      "before": "5e220416a241837db2438141f194e7b395b64837",
+      "fix": "850a403226dde70f9f8ff5d479056c5b071b8f9b",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "dc31b6cf554b0267e4bd6fdf69e99a1345a509b1",
+          "problem": "a value that holds \"=\" raises an error"
+        }
+      ]
+    },
+    {
+      "case": 12,
+      "target": "coach-mcp-for-garmin",
+      "repo": "ivgenich/coach-mcp-for-garmin",
+      "before": "19f56b33a65dab21bf85f6046612121180d1868d",
+      "fix": "1535aba4271de1ec1fbaa4f430e7fad91c6cf09a",
+      "python": "3.14",
+      "later": [
+        {
+          "commit": "5b8842fa01f16175cf7f5ab8787b9971cb52923f",
+          "problem": "a calendar link of 0 counts as a link"
+        }
+      ]
+    },
+    {
+      "case": 13,
+      "target": "coach-mcp-for-garmin",
+      "repo": "ivgenich/coach-mcp-for-garmin",
+      "before": "059a84550e167daf6a5b4fae01a8352bd98b523c",
+      "fix": "5b65bbf10d8f8c9449cd4415b7dbd720b7ff5ece",
+      "python": "3.14",
+      "later": [
+        {
+          "commit": "10ce9c9b41bf753e480b08de0daf3c8d7850a7a2",
+          "problem": "chest symptoms, fever or aches logged now do not ask for the red-flag sentence"
+        }
+      ]
+    }
+  ]
+}

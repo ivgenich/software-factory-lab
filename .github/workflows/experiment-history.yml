@@ -10,7 +10,7 @@ on:
       experiment:
         description: Folder in experiments/
         type: choice
-        options: ["009", "011", "012"]
+        options: ["009", "011", "012", "013"]
       round:
         description: "first: every case. price: a few, to learn the price. rest: the cases of cases.json that are left"
         type: choice
@@ -41,14 +41,14 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       parallel: ${{ steps.plan.outputs.parallel }}
-      repo: ${{ steps.plan.outputs.repo }}
-      target: ${{ steps.plan.outputs.target }}
       cap: ${{ steps.plan.outputs.cap }}
       effort: ${{ steps.plan.outputs.effort }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The settings of other targets
+        run: if [ -d "experiments/$EXPERIMENT/targets" ]; then cp "experiments/$EXPERIMENT"/targets/* targets/; fi
       - id: plan
         run: python3 -m factory.history_experiment matrix --experiment "$EXPERIMENT" --round "$ROUND"
 
@@ -66,7 +66,7 @@ jobs:
       contents: read
       actions: read
     env:
-      TARGET: ${{ needs.plan.outputs.target }}
+      TARGET: ${{ matrix.run.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,19 +74,21 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: ${{ needs.plan.outputs.repo }}
+          repository: ${{ matrix.run.repo }}
           ref: ${{ matrix.run.before }}
           path: target
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: ${{ needs.plan.outputs.repo }}
+          repository: ${{ matrix.run.repo }}
           ref: ${{ matrix.run.fix }}
           path: fix
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.run.python }}
+      - name: The settings of other targets
+        run: if [ -d "factory/experiments/$EXPERIMENT/targets" ]; then cp "factory/experiments/$EXPERIMENT"/targets/* factory/targets/; fi
       - name: What the target's checks need
         run: PYTHONPATH=factory python -m factory.setup_target --target "$TARGET" --repo target
       - name: Claude Code, and the sandbox its commands run in

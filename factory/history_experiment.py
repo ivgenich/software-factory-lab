@@ -24,11 +24,14 @@ from factory.common import git, load_target, set_output, write_json
 
 
 def matrix(plan: dict[str, Any], name: str = "first") -> list[dict[str, Any]]:
-    """A round without a list of cases has them all. With "arms", every version of the reviewer gets each case."""
+    """A round without a list of cases has them all. With "arms", every version of the reviewer gets each case.
+
+    A case can be of another target than the plan. Its settings are then in the experiment's own folder "targets".
+    """
     wanted = plan["rounds"][name].get("cases", [case["case"] for case in plan["cases"]])
     keys = ("case", "before", "fix", "python")
     return [
-        {key: case[key] for key in keys} | {"arm": arm}
+        {key: case[key] for key in keys} | {"arm": arm, "target": case.get("target", plan["target"])}
         for case in plan["cases"]
         if case["case"] in wanted
         for arm in plan.get("arms", ["new"])
@@ -55,7 +58,8 @@ def outcome(source: str, clone: Path, commit: str, target: dict[str, Any]) -> st
 
 
 def grade(plan: dict[str, Any], number: int, clone: Path, now: str, found: dict[str, Any]) -> dict[str, Any]:
-    case, target = experiment.find(plan, number), load_target(plan["target"])
+    case = experiment.find(plan, number)
+    target = load_target(case.get("target", plan["target"]))
     commits = {"before": case["before"], "change": case["fix"], "now": now}
     for later in case["later"]:
         commits |= {f"{later['commit'][:8]}^": f"{later['commit']}^", later["commit"][:8]: later["commit"]}
@@ -71,17 +75,21 @@ def grade(plan: dict[str, Any], number: int, clone: Path, now: str, found: dict[
 
 
 def table(plan: dict[str, Any], rows: list[dict[str, Any]]) -> str:
-    lines = ["| Case | Verdict | Cost | Blocking | Shown | Found by its test | Fixed today | The later bug |"]
-    lines += ["| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    lines = [
+        "| Case | Verdict | Cost | Blocking | Shown | Found by its test | With notes | Fixed today | The later bug |"
+    ]
+    lines += ["| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for row in sorted(rows, key=lambda r: (r["case"], r.get("arm", ""))):
         blocking = [f for f in row["findings"] if f["severity"] == "blocking"]
         shown = [f for f in blocking if f["runs"].get("change") == "failed"]
         later = experiment.find(plan, row["case"])["later"]
         same = {name for f in blocking for name in f["same_as"]}
+        noted = same | {name for f in row["findings"] for name in f["same_as"]}
         cost = "unknown" if row["cost_usd"] is None else f"${row['cost_usd']:.2f}"
         fixed = sum(f["runs"]["now"] == "passed" for f in shown)
         name = f"{row['case']} {row.get('arm', '')}".strip()
         cells = [name, row["verdict"] or "none", cost, len(blocking), len(shown), f"{len(same)} of {len(later)}"]
+        cells.append(f"{len(noted)} of {len(later)}")
         lines.append("| " + " | ".join(map(str, [*cells, fixed, "; ".join(k["problem"] for k in later)])) + " |")
     return "\n".join(lines) + "\n"
 
@@ -102,13 +110,13 @@ def main() -> None:
         if f"{experiment.READY}\n" not in (experiment.folder(args.experiment) / "prediction.md").read_text("utf-8"):
             raise SystemExit("Not started: there is no prediction.")
         wanted = plan["rounds"][args.round]
+        rows = [row | {"repo": load_target(row["target"])["repo"]} for row in matrix(plan, args.round)]
         set_output(
-            matrix=json.dumps(matrix(plan, args.round)),
+            matrix=json.dumps(rows),
             parallel=str(wanted["parallel"]),
             cap=str(experiment.cap(plan, args.round)),
             effort=plan.get("effort", "medium"),
         )
-        set_output(repo=load_target(plan["target"])["repo"], target=plan["target"])
     elif args.step == "prepare":
         args.out.write_text(prepare(args.experiment, args.case, args.repo, args.fix), "utf-8")
     elif args.step == "grade":
