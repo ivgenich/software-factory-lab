@@ -191,27 +191,12 @@ class Preview(Repo):
                 self.assertIn(f"\n{outcome}: The factory opened a draft pull request.\n\n#9", said[2]["body"])
             sh(self.repo, "reset", "-q", "--hard", "HEAD^")
 
-    def test_a_note_that_its_test_shows_needs_a_look(self) -> None:
-        run = self.tmp / "run"
-        run.mkdir()
-        found = review.read(answer(FOUND | {"severity": "note", "test": "a test"}, verdict="approve"))
-        for state, outcome in (("gone", PASS), ("shown", LOOK)):
-            with self.subTest(state):
-                (run / "review.json").write_text(json.dumps(found))
-                proof = {"findings": [{"finding": 1, "severity": "note", "state": state, "before": "failed"}]}
-                (run / "proof.json").write_text(json.dumps(proof))
-                self.assertIn(f"\noutcome: {outcome}", self.go(DONE, PASSED, self.GOOD))
-                (made, _), _ = self.published({})
-                shown = "A test shows one of the reviewer's notes on this change" in made[2]["body"]
-                self.assertEqual(shown, state == "shown")
-            sh(self.repo, "reset", "-q", "--hard", "HEAD^")
-
     def test_the_approval_covers_all_that_decides(self) -> None:
         """Each file that can turn one outcome into another is in the digest."""
         self.go(DONE, PASSED, self.GOOD)
         run = self.tmp / "run"
         (run / "repair").mkdir()
-        names = ["classify", "triage", "result", "cost", "verify", "review", "proof", "run"]
+        names = ["classify", "triage", "result", "cost", "verify", "review", "run"]
         for name in [*names, "repair/result", "repair/cost", "repair/verify"]:
             seen = publish.digest(run)
             (run / f"{name}.json").write_text(json.dumps({"other": 1}))

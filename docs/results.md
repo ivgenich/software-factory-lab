@@ -30,6 +30,7 @@ where there was one, and its own README with the full result. The numbers here c
 | [10](#10-what-happens-with-vague-issues) | What happens with vague issues? | 9 of 10 right fixes, through the whole line | $22.59 |
 | [11](#11-does-a-stricter-reviewer-find-more-old-bugs) | Does a stricter reviewer find more old bugs? | No: 2 of 6, as before. It blocked 3 more real problems | $9.73 |
 | [12](#12-does-more-thinking-find-more-old-bugs) | Does more thinking find more old bugs? | 7 of 19, before 5 of 19: too little to change the line | about $11 |
+| [13](#13-is-a-note-worth-a-repair) | Is a note worth a repair when its test shows it? | No: 1 more bug, and 5 of 12 notes needless | $4.11 |
 
 ## 1. Is the factory better than one agent?
 
@@ -220,6 +221,18 @@ without the refused commands.
 - One review ran out of time. It counts as nothing found.
 
 **Limit:** two settings changed together, and with one review each, 7 against 5 can be chance.
+
+## 13. Is a note worth a repair?
+
+[Experiment 13](../experiments/013/README.md). 13 old changes that the reviewer had never read, 11 of them from six public Python projects.
+Would the coder's repair round catch more when it also gets the notes that a test shows?
+
+- **The notes found one more bug.** 12 notes had a test that shows them, and Claude judged 5 of them to be work that nobody needs.
+- The rule set before the run allows one needless note for one bug, so a note stays a remark.
+- Blocking findings alone named the later bug in 11 of 13. That is no measure: the model may know these public projects. On the owner's own
+  repository it was 5 of 19.
+
+**Limit:** one review of each change, and Claude's own judgement of what is needless.
 
 ## Runs on a private TypeScript repository
 

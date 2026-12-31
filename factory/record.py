@@ -126,7 +126,7 @@ def checked(verify: dict[str, Any]) -> dict[str, Any]:
 
 def reviewed(run: Path, job: str | None) -> dict[str, Any] | None:
     """The reviewer's outcome and the state of each finding, None when it did not run."""
-    found = publish.review_of(run)
+    found = publish.about("review.json", run)
     if not found:
         return {"outcome": REVIEW_FAILED, "findings": None} if job == "failure" else None
     outcome, _ = judged(found)

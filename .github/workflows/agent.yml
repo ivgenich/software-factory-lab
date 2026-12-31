@@ -23,9 +23,6 @@ on:
       verdict:
         description: The reviewer's verdict, empty when it gave none
         value: ${{ jobs.agent.outputs.verdict }}
-      tests:
-        description: How many of the reviewer's findings, notes too, have a test
-        value: ${{ jobs.agent.outputs.tests }}
       status:
         description: done when the coder calls its change done, otherwise empty
         value: ${{ jobs.agent.outputs.status }}
@@ -62,7 +59,6 @@ jobs:
     outputs:
       status: ${{ steps.collect.outputs.status }}
       verdict: ${{ steps.read.outputs.verdict }}
-      tests: ${{ steps.read.outputs.tests }}
       decision: ${{ steps.triage.outputs.decision }}
       next: ${{ steps.classify.outputs.next }}
       lessons: ${{ steps.lessons.outputs.lessons }}
@@ -129,7 +125,7 @@ jobs:
           name: reviewer
           path: change
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: ${{ inputs.role == 'repair' || inputs.role == 'lessons' }}
+        if: ${{ inputs.role == 'repair' }}
         continue-on-error: true
         with:
           name: coder-proof

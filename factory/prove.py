@@ -10,8 +10,7 @@
 - "unclear": anything else, with the reason.
 
 "before" says how the module did on the old code. A test shows what the code does, not that the reviewer is right about
-what it should do, so nothing here drops a finding. A note that is "shown" goes to the repair as well: see
-promoted() in factory/review.py.
+what it should do, so nothing here stops a change or drops a finding.
 """
 
 from __future__ import annotations
@@ -129,8 +128,7 @@ def main() -> None:
     rows = prove(args.patch, review, args.repo, load_target(args.target))
     write_json(args.out, {"patch_sha256": sha256(args.patch), "findings": rows})
     print(json.dumps(rows, indent=2))
-    shown = [row for row in rows if row["state"] == "shown"]
-    set_output(shown=str(len(shown)), notes=str(sum(row["severity"] == "note" for row in shown)))
+    set_output(shown=str(sum(row["state"] == "shown" for row in rows)))
 
 
 if __name__ == "__main__":

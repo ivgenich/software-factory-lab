@@ -25,7 +25,7 @@ from typing import Any, NamedTuple
 
 from factory import gate, intake, lessons, report
 from factory.common import GitHub, GitHubError, branch_for, git, load_target, set_output, sha256, stop
-from factory.review import BLOCKED, REVIEW_FAILED, judged, promoted
+from factory.review import BLOCKED, REVIEW_FAILED, judged
 
 
 def read(path: Path) -> dict[str, Any]:
@@ -46,11 +46,6 @@ def about(name: str, folder: Path, patch: Path | None = None) -> dict[str, Any]:
     return found if seen and found.get("patch_sha256") == seen else {}
 
 
-def review_of(run: Path) -> dict[str, Any]:
-    """What the reviewer said about the first change, with the notes that its own tests show as blocking."""
-    return promoted(about("review.json", run), about("proof.json", run))
-
-
 def pick(run: Path) -> Path:
     """The folder of the change to publish: the repair when it is done and passed, else the first one."""
     repair = run / "repair"
@@ -63,7 +58,7 @@ def pick(run: Path) -> Path:
 
 def published_change(run: Path) -> Path:
     """The folder of the change that is meant for the owner: without findings there was nothing to repair."""
-    return pick(run) if judged(review_of(run))[0] == BLOCKED else run
+    return pick(run) if judged(about("review.json", run))[0] == BLOCKED else run
 
 
 def total_cost(run: Path) -> tuple[float | None, list[str]]:
@@ -381,7 +376,7 @@ def run_job() -> None:
         raise SystemExit("Not published: these are not the files the preview showed.")
     target = load_target(args.target)
     run = read(args.run / "run.json")
-    review = review_of(args.run)
+    review = about("review.json", args.run)
     chosen = published_change(args.run)
     result, verify = answered(args.run, chosen), about("verify.json", chosen)
     run["cost_usd"], run["cost_missing"] = total_cost(args.run)
