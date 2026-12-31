@@ -86,14 +86,6 @@ class Words(Repo):
         self.assertIn("A script ran this test on your change, and it fails:\n\n```python\n" + SUM, task)
         self.assertEqual(task.count("No test shows this one"), 1)
 
-    def test_a_note_that_its_test_shows_goes_to_the_coder_and_on_the_page(self) -> None:
-        found = review.read(answer(FOUND | {"severity": "note", "test": SUM}, verdict="approve"))
-        proof = {"findings": [{"finding": 1, "state": "shown", "before": "failed"}]}
-        task = review.repair(self.repo, self.patch({"ext/calc.py": NEW}), "Solve\n\nTitle: t\n", found, proof)
-        self.assertIn("A script ran this test on your change, and it fails:", task)
-        text = "\n".join(report.reviewed(review.promoted(found, proof), False, proof))
-        self.assertIn("The reviewer called this a note.", text)
-
     def test_the_pull_request_says_what_was_shown(self) -> None:
         found = review.read(answer(FOUND, FOUND, FOUND))
         rows = [

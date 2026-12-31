@@ -68,21 +68,6 @@ class Review(base.Repo):
         self.assertEqual([f["severity"] for f in both["findings"]], ["note", "blocking"])
         self.assertEqual(both["verdict"], "reject")
 
-    def test_a_note_blocks_only_when_its_test_shows_it(self) -> None:
-        note = FOUND | {"severity": "note", "test": "a test"}
-        found = review.read(answer(note, note | {"problem": "a taste"}, verdict="approve"))
-        self.assertEqual(review.judged(found)[0], review.APPROVED)
-        for state in ("gone", "unclear"):
-            self.assertEqual(review.promoted(found, {"findings": [{"finding": 1, "state": state}]}), found)
-        self.assertEqual(review.promoted(found, {}), found)
-        raised = review.promoted(found, {"findings": [{"finding": 1, "state": "shown"}]})
-        self.assertEqual(review.judged(raised), (review.BLOCKED, ""))
-        self.assertEqual([f["severity"] for f in raised["findings"]], ["blocking", "note"])
-        self.assertEqual(raised["promoted"], [1])
-        # A review that failed stays a failed one, whatever its tests show.
-        failed = review.read({})
-        self.assertEqual(review.promoted(failed, {"findings": [{"finding": 1, "state": "shown"}]}), failed)
-
     def fails(self, bad: object, why: str) -> None:
         found = review.read(bad)
         self.assertIsNone(found["verdict"])
@@ -136,7 +121,7 @@ class Review(base.Repo):
             ):
                 review.main()
                 self.assertIn("no readable answer", json.loads(out.read_text())["reason"])
-        self.assertEqual(output.read_text(), "verdict=\ntests=0\n" * 4)
+        self.assertEqual(output.read_text(), "verdict=\n" * 4)
 
     def test_a_failed_review_is_a_red_job_after_its_upload(self) -> None:
         agent = (ROOT / ".github/workflows/agent.yml").read_text("utf-8")
@@ -146,11 +131,8 @@ class Review(base.Repo):
         self.assertIn("overwrite: true", agent)
         line = (ROOT / ".github/workflows/line.yml").read_text("utf-8")
         jobs = dict(re.findall(r"^  ([a-z-]+):\n((?:(?:    .*)?\n)+)", line, re.MULTILINE))
-        # Not only after a reject: a note goes the same way once the reviewer's own test shows it.
-        for job, note in (("prove", "review.outputs.tests"), ("repair", "prove.outputs.notes"),
-                          ("lessons", "prove.outputs.notes")):  # fmt: skip
-            self.assertIn(f"(needs.review.outputs.verdict == 'reject' || needs.{note} > 0) }}}}", jobs[job])
-            self.assertRegex(jobs[job], rf"    needs: \[.*\b{note.split('.')[0]}\b")
+        for job in ("prove", "repair", "lessons"):
+            self.assertIn("needs.review.outputs.verdict == 'reject' }}", jobs[job])
             # The review does not wait for the checks, so what follows it has to ask for both.
             self.assertIn("&& needs.verify.outputs.ok == 'true' &&", jobs[job])
             self.assertRegex(jobs[job], r"    needs: \[.*\bverify\b")
