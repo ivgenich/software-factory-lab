@@ -1,0 +1,213 @@
+[
+  {
+    "case": 13,
+    "commit": "661d2a18ed215b3486aef912d220381b3aa451e9",
+    "at": 1796557604,
+    "cost_usd": 0.158391,
+    "ended": "success",
+    "summary": "The finding is right, judged from the diff alone: the in-flight query orders by the caller's count, then by created_at, so an old client reconnecting loses every tie and also adds to its caller's count. Both effects have one cause, an order not tested for each kind of row, so they give one test lesson.",
+    "lessons": [
+      {
+        "kind": "test",
+        "lesson": "When a change adds or alters an eviction or priority order, add a test for each kind of row it ranks (new, old but active again, missing the new column) that ties it with a rival on the first sort key and asserts which goes first, and one that shows whether it counts towards its group's total.",
+        "finding": "The owner's old client with its consent page open was evicted before strangers' newer clients when each caller held one, and it raised the count of the owner's address.",
+        "missed": "The reconnecting-client test used one stranger address holding several clients, so the count always decided and the tie on registration time was never tried with an old client."
+      }
+    ]
+  },
+  {
+    "case": 16,
+    "commit": "f347411d582a1850d92f21f251d7ed2e306f70d0",
+    "at": 1796626519,
+    "cost_usd": 0.1301978,
+    "ended": "success",
+    "summary": "The account_fp finding is right and gives one test lesson: the export trusted a stored value that a sibling flag marks as out of date. The docs line about plan_activate gives none: this change did not touch that text, and it is a separate wording fix.",
+    "lessons": [
+      {
+        "kind": "test",
+        "lesson": "When a change uses a stored meta value to decide which rows to move, keep or drop, read the code that writes it and add a test for each state that writer can leave, including a sibling flag that marks the value as stale or mismatched (such as account_mismatch=yes).",
+        "finding": "The export wrote the first indexed account as the server's own even when account_mismatch was yes, so --rebind-account moved the wrong account's plans and left out the one in use.",
+        "missed": "The tests set account_fp by hand as present or absent and never went through account_check's mismatch state, where the value stays but the server uses another account."
+      }
+    ]
+  },
+  {
+    "case": 12,
+    "commit": "6bf9ec0780abc62dadf199833543ffb72f90e8b0",
+    "at": 1796666845,
+    "cost_usd": 0.2009774,
+    "ended": "success",
+    "summary": "Both findings are right and each gives a test lesson: change_id() hashes only plan, week, rule, kind and version, so two A8 swaps in one week share an id, and _a8_changes() and _sport_a8() never look at the link status of today's session. The shared a8_swappable() helper is a tidy-up of the same fix and gives no lesson of its own.",
+    "lessons": [
+      {
+        "kind": "test",
+        "lesson": "When a change lets a rule propose for another day, session or role under a stored id or key, add a test that approves one proposal, triggers a second for a different target in the same period, and asserts that the second has its own id and is still proposed.",
+        "finding": "A long-run swap later in the reviewed week got the same change_id as an already approved quality swap, so the stored approved row hid it.",
+        "missed": "The coder reused the kind and id on the grounds that a day has one run, and the tests even asserted the shared id but never ran two A8 days in one week."
+      },
+      {
+        "kind": "test",
+        "lesson": "When a change adds or widens a rule that proposes editing a planned session, add a test for each sport it covers where that session is already linked as done and as partial, and assert that nothing is proposed for it.",
+        "finding": "A8 proposed turning today's session into an easy one even when it was already linked done or partly done today.",
+        "missed": "The A8 code did not use the links the review already had, and every A8 test had today's session still open."
+      }
+    ]
+  },
+  {
+    "case": 14,
+    "commit": "2ff9deae951bfa56e8cad9f18ea26405014b4d7c",
+    "at": 1796905704,
+    "cost_usd": 0.2187942,
+    "ended": "success",
+    "summary": "All the findings are right in the merged code, and each has its own cause, so there are three lessons. The best-effort finding (reps joined across recoveries, and only the shortest window tried per start lap) gives one; the stepless-block and 0 m ascent findings give one each.",
+    "lessons": [
+      {
+        "kind": "test",
+        "lesson": "When a change touches a best or average over consecutive laps, lengths or samples, add a test with rest or recovery rows between hard reps that asserts the reps are not joined across them, and one where a window longer than the shortest long enough wins.",
+        "finding": "_best drops rest and recovery laps before best_effort runs, so 4 x 8 min at 300 W gives a 20-minute best of 300 W, and best_effort stops at the first window long enough.",
+        "missed": "The change rewrote only the swim branch of _best, and the best_effort tests use bare tuples without recovery laps or a longer winning window."
+      },
+      {
+        "kind": "test",
+        "lesson": "When a change classifies a session from planned steps or a linked workout, add a test that runs the same session through the live path and the history worker's path (store_only, no calendar) and asserts the same metric value or reason.",
+        "finding": "The worker stores a one-step workout's laps as interval laps without a step, so _breaks calls it not steady while the live call gives an EF.",
+        "missed": "The tests used hand-made extracts, and an existing one asserted that every stepless interval session is not steady; none compared the worker's row with the live call's."
+      },
+      {
+        "kind": "test",
+        "lesson": "When a change reads or relies on a numeric Garmin field where 0 is a real value (ascent, for example), add a test that passes 0 through the raw-input extraction to the final metric and asserts it is not treated as missing.",
+        "finding": "extract_from reads elevationGain with _pos, which turns 0 m into None, so a flat outdoor session is steadiness_unknown and gets no EF.",
+        "missed": "The steadiness tests put ascent_m of 20 or 400 straight into a finished extract, so neither 0 nor extract_from was exercised."
+      }
+    ]
+  },
+  {
+    "case": 17,
+    "commit": "0227d926fc1f47d5e879832a8ee3a428619d8ac6",
+    "at": 1796905921,
+    "cost_usd": 0.21351340000000002,
+    "ended": "success",
+    "summary": "The finding is right and gives one lesson: the live hook upserts an analysis built while a source failed, so it overwrites a fuller stored row. No accepted lesson or repository rule covers a later partial result replacing a stored one.",
+    "lessons": [
+      {
+        "kind": "test",
+        "lesson": "When a change stores or overwrites a row built from several fetched sources, add a test that saves a full row, repeats the call with each optional source failing in turn, and asserts the stored values are kept; also assert what is stored when no row exists yet.",
+        "finding": "A second analyze_activity during a calendar or workout fetch failure replaced a stored interval_compliance of 99.0 with no_targets.",
+        "missed": "The change handled swallowed source failures only in the worker's path, and the live store tests never saved the same activity twice with a source failing the second time."
+      }
+    ]
+  },
+  {
+    "case": 17,
+    "commit": "0cc158e34b7c11625fd6db25b26dc84380feaae4",
+    "at": 1796906113,
+    "cost_usd": 0.27351499999999995,
+    "ended": "error_max_budget_usd",
+    "summary": "",
+    "lessons": []
+  },
+  {
+    "case": 15,
+    "commit": "b832b95b77ad2e98443e86c998eb5cb67ee6de25",
+    "at": 1796906301,
+    "cost_usd": 0.1609306,
+    "ended": "success",
+    "summary": "The finding is right and gives one lesson: both check-in stores silently clamp a read to the 90-day cutoff and delete older rows, so the new weekly counts treated deleted days as days without a check-in. No accepted lesson or repository rule covers retention cutoffs.",
+    "lessons": [
+      {
+        "kind": "test",
+        "lesson": "When a change counts or averages stored rows over a date span and the store deletes or clamps rows past a retention cutoff, add tests with the span wholly before, straddling and starting exactly on the cutoff, and assert that deleted days are never reported as days without data.",
+        "finding": "A week straddling the 90-day cutoff reported too few days checked in, because the store had deleted the older days and clamped the read without telling the caller.",
+        "missed": "The tests only used recent weeks, and the docs mentioned the 90 days only for a week that is wholly older; no check moved a week across the cutoff."
+      }
+    ]
+  },
+  {
+    "case": 17,
+    "commit": "b4669d40716341d0b856f685d798dadc17a38c0f",
+    "at": 1796906533,
+    "cost_usd": 0.20248480000000002,
+    "ended": "success",
+    "summary": "The finding is right and gives one lesson: _budget_reserve and _budget_add read and then write the shared count under a threading.Lock and a plain transaction, which does not stop two worker processes from both passing the share. No accepted lesson or repository rule covers this.",
+    "lessons": []
+  },
+  {
+    "case": 11,
+    "commit": "0a346873492961c38a47a4c7a8a39960d69b6370",
+    "at": 1796912190,
+    "cost_usd": 0.3135944,
+    "ended": "error_max_budget_usd",
+    "summary": "",
+    "lessons": []
+  },
+  {
+    "case": 19,
+    "commit": "434ef4e36039721caadc646be6a42fa6b9a537bb",
+    "at": 1796912965,
+    "cost_usd": 0.120127,
+    "ended": "success",
+    "summary": "The finding is right and gives one lesson: `_lap_inputs` turns a FIT read that ran out of time into empty laps without noting a failed source, so the new code marks the activity as having nothing to store. No accepted lesson covers a temporary failure being recorded as a permanent one.",
+    "lessons": [
+      {
+        "kind": "test",
+        "lesson": "When a change makes a job fail for good or marks an item to be skipped later, add a test in full and key mode for each temporary cause of the same empty result (call timeout, file parse past its time limit, busy slot) that asserts the job is retried or deferred and no mark is stored.",
+        "finding": "In key mode a FIT parse past FIT_PARSE_S raised FitUnreadable like a bad file, so the job ended as permanent no_data and the activity went on META_NOTHING.",
+        "missed": "The coder handled only a laps call that failed in fetch_all and tested only full mode; no test made the later FIT parse run out of time."
+      }
+    ]
+  },
+  {
+    "case": 10,
+    "commit": "14d7b4f6b8b1d637ac4068bf97852db18e54fa71",
+    "at": 1796913149,
+    "cost_usd": 0.0941032,
+    "ended": "success",
+    "summary": "The finding is right and gives one lesson: neutralize_markup reused the link passes without the URL passes, which were the only thing stopping reference-style definitions and autolinks, and every test used inline forms only.",
+    "lessons": [
+      {
+        "kind": "test",
+        "lesson": "When a change adds or narrows a text cleaner that removes links, images or markup, add a test that runs every syntax form (inline, reference full/collapsed/shortcut with its definition, autolink, HTML tag, full-width) through each cleaning path and asserts none still renders.",
+        "finding": "neutralize_markup left reference-style images with their definition, and autolinks such as <https://...>, unchanged in values that are not free text.",
+        "missed": "The coder dropped the URL passes that had been breaking these forms, and the tests and fuzz check only looked for inline links, HTML tags and a leftover \"](\"."
+      }
+    ]
+  },
+  {
+    "case": 9,
+    "commit": "6d9ea660b1a38fdae21acb8ccbe4369ed722a9a9",
+    "at": 1796914474,
+    "cost_usd": 0.109858,
+    "ended": "success",
+    "summary": "The owner's finding is right on every point: the code caps quoted literals at 512 characters, keeps any one-word literal, ignores unquoted numbers and cuts the text before it matches quotes. The gaps in value forms share one cause and give one lesson, the cut gives a second; unquoted names in library text give none, because the owner accepts that limit.",
+    "lessons": [
+      {
+        "kind": "test",
+        "lesson": "When a change hides personal values in log or error text, add a test that raises real exceptions holding a one-word name, a text with both quote kinds, a text over 1,000 characters, an unquoted long id and coordinates, and asserts none shows in the line or the traceback.",
+        "finding": "redact_internal() left one-word names, mixed-quote and over-512-character literals, and unquoted ids and coordinates in the log.",
+        "missed": "The tests used only short multi-word or symbol values in simple quotes, and the code took any word-shaped literal for a field name."
+      },
+      {
+        "kind": "test",
+        "lesson": "When a change redacts text by matching paired delimiters (quotes, brackets, tags) and the text is also cut to a limit, add a test that puts the cut inside a sensitive value at two or more limits and asserts that no part of the value is left.",
+        "finding": "redact() cut the text to the limit before quotes were matched, so a literal that lost its closing quote was not hidden.",
+        "missed": "The limit test and the fuzz target checked only length and registered secrets, not a quoted value split by the cut."
+      }
+    ]
+  },
+  {
+    "case": 18,
+    "commit": "d57e1e1ea5779a7a160491f8e79cf05bf8fc6359",
+    "at": 1796917814,
+    "cost_usd": 0.0995064,
+    "ended": "success",
+    "summary": "The finding is right: `_use_mode()` turns on the local login text for every launch without sign-in, so the eval harness, which also runs over stdio, got it too. It gives one lesson; the failing eval tests are the same cause, so they give no second one.",
+    "lessons": [
+      {
+        "kind": "test",
+        "finding": "The local install's login text was switched on for every stdio launch of launch.main(), including the eval harness that stands in for the hosted server.",
+        "missed": "The coder took stdio to mean a local install, the new tests asserted that same assumption, and the eval tests that reach launch.py through the harness were not run or their failure was not noticed.",
+        "lesson": "When a change picks a text or behaviour by how the server was started (entry point, transport, sign-in), add a test for each caller of launch.main(), including coach_garmin and a plain stdio launch as in evals/, that asserts which variant it gets, and run the offline eval tests."
+      }
+    ]
+  }
+]

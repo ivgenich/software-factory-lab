@@ -1,6 +1,6 @@
 # What was measured
 
-Eleven experiments, all from 29 and 30 December 2026. Each one has a folder with its cases, a prediction written before the paid run
+Fourteen experiments, all from 29 to 31 December 2026. Each one has a folder with its cases, a prediction written before the paid run
 where there was one, and its own README with the full result. The numbers here come from those READMEs.
 
 **Read them with these limits in mind:**
@@ -31,6 +31,7 @@ where there was one, and its own README with the full result. The numbers here c
 | [11](#11-does-a-stricter-reviewer-find-more-old-bugs) | Does a stricter reviewer find more old bugs? | No: 2 of 6, as before. It blocked 3 more real problems | $9.73 |
 | [12](#12-does-more-thinking-find-more-old-bugs) | Does more thinking find more old bugs? | 7 of 19, before 5 of 19: too little to change the line | about $11 |
 | [13](#13-is-a-note-worth-a-repair) | Is a note worth a repair when its test shows it? | No: 1 more bug, and 5 of 12 notes needless | $4.11 |
+| [14](#14-do-lessons-from-earlier-bugs-help) | Do lessons from earlier bugs help? | Not shown: 9 of 18 old bugs, before 5 and 7 | $10.97 |
 
 ## 1. Is the factory better than one agent?
 
@@ -233,6 +234,18 @@ Would the coder's repair round catch more when it also gets the notes that a tes
   repository it was 5 of 19.
 
 **Limit:** one review of each change, and Claude's own judgement of what is needless.
+
+## 14. Do lessons from earlier bugs help?
+
+[Experiment 14](../experiments/014/README.md). The history of the target again, in order of time. An agent wrote lessons from bugs that were
+repaired later, and the reviewer read 18 old changes once more, each with only the lessons it could have had on its day.
+
+- It found a later bug in 9 of 18. Without lessons it was 5, and 7 with more thinking.
+- **That does not show that lessons help.** The rule set before the run asked for 10, and nothing without lessons was run on the same day.
+  Commands that Claude Code refused in the first reviews were repaired in between.
+- None of its 14 blocking findings was needless.
+
+**Limit:** one review of each change, and only the reviewer. What lessons do for the coder is not measured.
 
 ## Runs on a private TypeScript repository
 
