@@ -10,7 +10,7 @@
       "cases": [],
       "parallel": 1,
       "cap_usd": 0.25,
-      "stop_usd": 2.5
+      "stop_usd": 2.4
     },
     "first": {
       "cases": [
@@ -34,7 +34,7 @@
         19
       ],
       "parallel": 2,
-      "stop_usd": 12.5
+      "stop_usd": 12.6
     }
   },
   "cases": [

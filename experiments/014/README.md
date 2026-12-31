@@ -13,6 +13,11 @@ repaired later.
 The first change in time, case 13, has no lessons before it, so 18 are reviewed. The settings are those of the line on that day: medium
 effort, but no list of untested breaks, as in the reviews it is compared with. `cases.json` has the times.
 
+**Written before the reviews:** the lessons cost more than expected, about $0.19 for each repair, so their round stopped after 12 of 21
+repairs, at $2.30 ([run 53034864488](https://github.com/ivgenich/software-factory-lab/actions/runs/53034864488)). Two of the 12 agents reached
+their limit of $0.25 and gave nothing. The 9 repairs that are missing matter only for cases 1, 2 and 3, which get the same 14 lessons. The
+lessons are in `lessons.json`, unchanged. What was left of the money went to the reviews.
+
 The reviewer is measured and not the coder, because the coder was right in [9 of 10](../010/README.md) already. That leaves no room to see a gain.
 
 ## Limits, known before the run
