@@ -10,11 +10,11 @@ on:
       experiment:
         description: Folder in experiments/
         type: choice
-        options: ["009", "011"]
+        options: ["009", "011", "012"]
       round:
-        description: "first: every case. rest: the cases that the first one could not run"
+        description: "first: every case. price: a few, to learn the price. rest: the cases of cases.json that are left"
         type: choice
-        options: [first, rest]
+        options: [first, price, rest]
 
 permissions: {}
 
@@ -44,6 +44,7 @@ jobs:
       repo: ${{ steps.plan.outputs.repo }}
       target: ${{ steps.plan.outputs.target }}
       cap: ${{ steps.plan.outputs.cap }}
+      effort: ${{ steps.plan.outputs.effort }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,7 +110,7 @@ jobs:
           if [ -f "factory/experiments/$EXPERIMENT/reviewer-$ARM.md" ]; then
             cp "factory/experiments/$EXPERIMENT/reviewer-$ARM.md" factory/agent/reviewer.md
           fi
-          if [ "$ARM" != old ]; then
+          if [ "$ARM" = new ]; then
             PYTHONPATH=factory python3 -m factory.gaps --target "$TARGET" --repo target --task task.md
           fi
           cp "factory/experiments/$EXPERIMENT/results.pem" results.pem
@@ -121,6 +122,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PROMPT: reviewer
           BUDGET_USD: ${{ needs.plan.outputs.cap }}
+          EFFORT: ${{ needs.plan.outputs.effort }}
         run: factory/agent/run.sh "$TARGET" target task.md answer.json
       - name: Its verdict
         id: read
