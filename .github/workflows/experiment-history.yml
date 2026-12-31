@@ -10,11 +10,11 @@ on:
       experiment:
         description: Folder in experiments/
         type: choice
-        options: ["009", "011", "012", "013"]
+        options: ["009", "011", "012", "013", "014"]
       round:
-        description: "first: every case. price: a few, to learn the price. rest: the cases of cases.json that are left"
+        description: "first: every case. price: a few, to learn the price. rest: the cases of cases.json that are left. lessons: experiment 14, before its first"
         type: choice
-        options: [first, price, rest]
+        options: [first, price, rest, lessons]
 
 permissions: {}
 
@@ -52,8 +52,38 @@ jobs:
       - id: plan
         run: python3 -m factory.history_experiment matrix --experiment "$EXPERIMENT" --round "$ROUND"
 
+  # Experiment 14: the lessons its reviewers get. They are read in the log and committed before the round `first`.
+  lessons:
+    needs: plan
+    if: ${{ inputs.round == 'lessons' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: factory
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ivgenich/coach-mcp-for-garmin
+          fetch-depth: 0
+          path: clone
+          persist-credentials: false
+      - name: Claude Code, and the sandbox its commands run in
+        run: |
+          npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: One lessons agent for each later repair
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: PYTHONPATH=factory python3 -m factory.lessons_experiment write --experiment "$EXPERIMENT" --clone clone --out lessons.json
+
   reviewer:
     needs: plan
+    if: ${{ inputs.round != 'lessons' }}
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.plan.outputs.parallel) }}
@@ -114,6 +144,9 @@ jobs:
           fi
           if [ "$ARM" = new ]; then
             PYTHONPATH=factory python3 -m factory.gaps --target "$TARGET" --repo target --task task.md
+          fi
+          if [ "$ARM" = lessons ]; then
+            PYTHONPATH=factory python3 -m factory.lessons_experiment give --experiment "$EXPERIMENT" --case "$CASE"
           fi
           cp "factory/experiments/$EXPERIMENT/results.pem" results.pem
           rm -rf fix factory/experiments factory/.git

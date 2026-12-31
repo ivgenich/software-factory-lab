@@ -1,0 +1,342 @@
+{
+  "target": "coach-mcp-for-garmin",
+  "effort": "medium",
+  "cap_usd": 1.25,
+  "arms": [
+    "lessons"
+  ],
+  "rounds": {
+    "lessons": {
+      "cases": [],
+      "parallel": 1,
+      "cap_usd": 0.25,
+      "stop_usd": 2.5
+    },
+    "first": {
+      "cases": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "parallel": 2,
+      "stop_usd": 12.5
+    }
+  },
+  "cases": [
+    {
+      "case": 1,
+      "from": "012-1",
+      "before": "6360e9e655f1604c6c8a5ed6935df75d4f598fb7",
+      "fix": "fcc22ca75cbb070c4aa9d0c0679d26652fffd878",
+      "python": "3.14",
+      "later": [
+        {
+          "commit": "bb979929509eb7352b05e94842dfdc7d259ec158",
+          "problem": "a Basic header written as bytes (b'Basic ...') is not hidden",
+          "at": 1797972378
+        }
+      ],
+      "at": 1797969718
+    },
+    {
+      "case": 2,
+      "from": "012-2",
+      "before": "d1d98ee813e479c64f710f892d1fc69eb2b91c99",
+      "fix": "37267efa03de0c7aa24e0b9f0e71a6e611efa8eb",
+      "python": "3.14",
+      "later": [
+        {
+          "commit": "974a13f48130bcd64c9eb572f7a5087bc8d606cf",
+          "problem": "training notation such as <Tempo:20min> is removed from free text",
+          "at": 1797942821
+        }
+      ],
+      "at": 1797937932
+    },
+    {
+      "case": 3,
+      "from": "012-3",
+      "before": "b480d9223c10580c65084c2d9b0690a77c2e634c",
+      "fix": "13b17ed7448bf7ab616373a3db80eb8670c6bc60",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "c1a76a4f99fb4987353a9d968b81e5a8f21fbc45",
+          "problem": "a multisport file's list of sessions is not bounded",
+          "at": 1797938010
+        }
+      ],
+      "at": 1797146621
+    },
+    {
+      "case": 4,
+      "from": "012-4",
+      "before": "11753dff5958f3258c8ba4f1ca0aa6d23918cf41",
+      "fix": "14d7b4f6b8b1d637ac4068bf97852db18e54fa71",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "6b2c79f11eff4f2a5dc8c5bcca77dbb90d23743a",
+          "problem": "a nested autolink is left in the text",
+          "at": 1797932865
+        },
+        {
+          "commit": "6ebf75437a1fe82e94ef78cfb428a1cfca918571",
+          "problem": "a \"!\" before a \"[\" the cleaner made starts a new image, so cleaning twice changes the text",
+          "at": 1797148003
+        }
+      ],
+      "at": 1796913149
+    },
+    {
+      "case": 5,
+      "from": "012-5",
+      "before": "166224af8c41e5397f3ead0e0cdfd88b47cc8425",
+      "fix": "7af68b4ee60cee3ee95ea6ef19e7cdd9ae075541",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "2855a35a8d7c778294b414227df1b1d70f930eb6",
+          "problem": "a huge whole number still ends in an OverflowError",
+          "at": 1797148003
+        }
+      ],
+      "at": 1796905864
+    },
+    {
+      "case": 6,
+      "from": "012-6",
+      "before": "b7107a438a4abd9d27933b2453d62cf92a28f0ca",
+      "fix": "d9bbf8c2fd41f4f2e8ffc0f5ceaa3ffeec3d20ba",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "13b17ed7448bf7ab616373a3db80eb8670c6bc60",
+          "problem": "a small file with many laps keeps upstream busy for a minute, inside every limit",
+          "at": 1797146621
+        }
+      ],
+      "at": 1796912862
+    },
+    {
+      "case": 7,
+      "from": "012-7",
+      "before": "f63c546578122697185d0411507c1f6fbd8e1f85",
+      "fix": "b7cab7b92e18d2edb515fb57ee16e5120de29837",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "c486ca22f798055e12d711a5d9ab8811d2296994",
+          "problem": "nothing is re-derived when no account is recorded, which is the normal case without a worker",
+          "at": 1797145578
+        }
+      ],
+      "at": 1796913297
+    },
+    {
+      "case": 8,
+      "from": "012-8",
+      "before": "f2e1607f2c493c78f44cb06d6f38abcd6902ee1e",
+      "fix": "6d9ea660b1a38fdae21acb8ccbe4369ed722a9a9",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "ef4ec5d66a878b3848a25d37a4292340723a6064",
+          "problem": "closing an open quote makes the line one character longer than its limit",
+          "at": 1797142715
+        }
+      ],
+      "at": 1796914474
+    },
+    {
+      "case": 9,
+      "from": "012-9",
+      "before": "ff7fd68d1bb449f78343817cb0be9030932d8888",
+      "fix": "0d69666c9379ae4b5fec4024c92d3dc8e3b81e93",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "6d9ea660b1a38fdae21acb8ccbe4369ed722a9a9",
+          "problem": "long, one-word and mixed-quote values stay in the log",
+          "at": 1796914474
+        }
+      ],
+      "at": 1796907541
+    },
+    {
+      "case": 10,
+      "from": "012-10",
+      "before": "47fc281acb779972d8ebe459f2eaaa3d62b6b47c",
+      "fix": "f3e721d5287c31fda2509ad57cec604b85e43a6f",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "14d7b4f6b8b1d637ac4068bf97852db18e54fa71",
+          "problem": "reference-style images and autolinks stay in the text",
+          "at": 1796913149
+        }
+      ],
+      "at": 1796907031
+    },
+    {
+      "case": 11,
+      "from": "012-11",
+      "before": "291d68424c12d8865b48e73999a4f4898dfe5d3b",
+      "fix": "47fc281acb779972d8ebe459f2eaaa3d62b6b47c",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "0a346873492961c38a47a4c7a8a39960d69b6370",
+          "problem": "the new text for a too long course reaches the user as an internal error",
+          "at": 1796912190
+        }
+      ],
+      "at": 1796907031
+    },
+    {
+      "case": 12,
+      "from": "012-12",
+      "before": "d7f554df35029e42dc7339e76c7639ee8675b284",
+      "fix": "4addf182c209ccbd5d233c2e32ceaf2530ffbfda",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "6bf9ec0780abc62dadf199833543ffb72f90e8b0",
+          "problem": "a session already done today is swapped, and two swaps of one week share an id",
+          "at": 1796666845
+        }
+      ],
+      "at": 1796662463
+    },
+    {
+      "case": 13,
+      "from": "012-13",
+      "before": "e1379ff03b0875190095f08992360360acf280da",
+      "fix": "0efab478a30136fbdcf42d2c7d49bf52f2f295db",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "661d2a18ed215b3486aef912d220381b3aa451e9",
+          "problem": "the owner's reconnecting client is evicted before strangers' new ones",
+          "at": 1796557604
+        }
+      ],
+      "at": 1796556890
+    },
+    {
+      "case": 14,
+      "from": "012-14",
+      "before": "f9a948a8ba6bf4309daeac356eae2e0ce7fe9653",
+      "fix": "1b29a8fabf06fc2643e6c0ff4f8072edc726fad5",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "2ff9deae951bfa56e8cad9f18ea26405014b4d7c",
+          "problem": "best efforts join reps across the recovery between them, and a flat session loses its ascent of 0 m",
+          "at": 1796905704
+        }
+      ],
+      "at": 1796883935
+    },
+    {
+      "case": 15,
+      "from": "012-15",
+      "before": "863451c7c16d63a7a3ea0462ef35695e4143d410",
+      "fix": "36214cb94c1a2e2624f044a7a8c35aac32b2f3a6",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "b832b95b77ad2e98443e86c998eb5cb67ee6de25",
+          "problem": "a week that is partly older than the 90 days kept shows check-ins as not made",
+          "at": 1796906301
+        }
+      ],
+      "at": 1796802130
+    },
+    {
+      "case": 16,
+      "from": "012-16",
+      "before": "a4c3235b357aaf909116ab7e209549adfc3fe9a3",
+      "fix": "495b13270cc07851851a37c3b7234764c178841c",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "f347411d582a1850d92f21f251d7ed2e306f70d0",
+          "problem": "an export made while another account is signed in names the wrong account",
+          "at": 1796626519
+        }
+      ],
+      "at": 1796624807
+    },
+    {
+      "case": 17,
+      "from": "012-17",
+      "before": "440d1e17ad64be661e187a6f7869edd527039b38",
+      "fix": "539df11c9cdf85f8e965bb17c0e5bf57092be3f3",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "0cc158e34b7c11625fd6db25b26dc84380feaae4",
+          "problem": "laps that answer after the time limit fail for good, though Garmin has them",
+          "at": 1796906113
+        },
+        {
+          "commit": "0227d926fc1f47d5e879832a8ee3a428619d8ac6",
+          "problem": "a call with a failed source overwrites the better stored row",
+          "at": 1796905921
+        },
+        {
+          "commit": "b4669d40716341d0b856f685d798dadc17a38c0f",
+          "problem": "two worker processes can pass the daily share together",
+          "at": 1796906533
+        }
+      ],
+      "at": 1796808095
+    },
+    {
+      "case": 18,
+      "from": "012-18",
+      "before": "74192a7bc0452a8a1c2bcb1dd1f10d94d473e9ca",
+      "fix": "e740cdd4d4a725288c80d64ceed0a055e4e537d3",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "d57e1e1ea5779a7a160491f8e79cf05bf8fc6359",
+          "problem": "every start over stdio gets the text for a local install, also a hosted one",
+          "at": 1796917814
+        }
+      ],
+      "at": 1796912665
+    },
+    {
+      "case": 19,
+      "from": "012-19",
+      "before": "11bf18e4b944747750098a2c1473ce02eaa790c2",
+      "fix": "0cc158e34b7c11625fd6db25b26dc84380feaae4",
+      "python": "3.12",
+      "later": [
+        {
+          "commit": "434ef4e36039721caadc646be6a42fa6b9a537bb",
+          "problem": "a file read that ran past its time is marked as nothing to store, for good",
+          "at": 1796912965
+        }
+      ],
+      "at": 1796906113
+    }
+  ]
+}
