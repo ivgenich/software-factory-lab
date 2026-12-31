@@ -135,6 +135,19 @@ the release note. It gets there only when the owner merges the lessons pull requ
 without a person in between, one bad issue could give orders to later runs. Experiments started after a lesson was merged use it too,
 so compare them only with each other.
 
+A lesson can also come from you, after the run. `Learn` reads what you wrote, gives it to the same agent with the change and the issue,
+and proposes the lessons the same way. Without your words it starts no agent: why you refused something would be a guess.
+
+| What happened | What you do |
+| --- | --- |
+| You do not want the pull request | Write why in a comment on it, and close it |
+| You refuse at the approval, before there is a pull request | Write why in the comment you give there |
+| A bug shows up after the merge | Comment on the merged pull request: `Bug: what is wrong`, or `Bug #70` for the issue that says it |
+
+Only the words of the target's `owner` count. The change of a refused run comes from its artifacts, so it can be read for about 90 days.
+It is [off until you turn it on](install.md#lessons-from-what-you-refuse), and it works only for a target that has its settings here. It
+has not run on GitHub yet, and whether lessons make later changes better has not been measured.
+
 `Try notes` runs the two agents again on the files of an earlier run, or on a wrong change of experiment 2, and publishes nothing.
 
 The files `*_experiment.py`, `experiment.py` and `planner.py` in `factory/` are for the experiments. No real run uses them.

@@ -16,6 +16,7 @@ from typing import Any, NoReturn
 
 ROOT = Path(__file__).resolve().parent.parent
 API = "https://api.github.com"
+JSON = "application/vnd.github+json"
 WAITS = (2, 8)  # seconds before a read is tried again
 # What a person does not see and a model or a program does: control characters, text direction, zero width, tags and
 # blank letters. Two kinds stay where they do their work: a joiner between two emoji or two letters of a script that
@@ -215,13 +216,14 @@ class GitHub:
     def __init__(self, repo: str, token: str) -> None:
         self.repo, self.token = repo, token
 
-    def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+    def call(self, method: str, path: str, body: dict[str, Any] | None = None, accept: str = JSON) -> Any:
+        """GitHub's answer: a value, or the text itself when ACCEPT asks for something else than JSON."""
         request = urllib.request.Request(
             f"{API}/repos/{self.repo}/{path}",
             method=method,
             data=None if body is None else json.dumps(body).encode(),
             headers={
-                "Accept": "application/vnd.github+json",
+                "Accept": accept,
                 "Authorization": f"Bearer {self.token}",
                 "X-GitHub-Api-Version": "2022-11-28",
                 "User-Agent": "factory",
@@ -231,7 +233,8 @@ class GitHub:
         for wait in (*WAITS, None) if method == "GET" else (None,):
             try:
                 with urllib.request.urlopen(request, timeout=30) as answer:
-                    return json.loads(answer.read() or b"null")
+                    data = answer.read()
+                    return json.loads(data or b"null") if accept == JSON else data.decode("utf-8")
             except urllib.error.HTTPError as error:
                 if wait is None or (error.code != 429 and error.code < 500):
                     said = reason(error)

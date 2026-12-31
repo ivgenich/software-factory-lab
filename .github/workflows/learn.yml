@@ -1,0 +1,131 @@
+# Lessons from what the owner said about a change after its run: they refused it, or found a bug in it once it was merged.
+# One cheap agent that can only read files, then a draft pull request here. Merging it is accepting the lessons.
+# Started by watch.yml when FACTORY_LEARN is `on`, or by hand. The code is in factory/learn.py.
+name: Learn
+run-name: "Learn: ${{ inputs.target || vars.FACTORY_TARGET || (github.repository == 'ivgenich/software-factory-lab' && 'coach-mcp-for-garmin' || 'no-target-given') }} ${{ inputs.pull && format('pull {0}', inputs.pull) || format('run {0}', inputs.run) }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      pull:
+        description: A pull request of the factory that you closed, or that you wrote "Bug - what is wrong" on after its merge
+        type: string
+        default: ""
+      run:
+        description: Or the id of a Factory run that you refused at its approval, with a comment
+        type: string
+        default: ""
+      target:
+        description: "Its name in targets/, without .json. Empty: the repository variable FACTORY_TARGET"
+        type: string
+        default: ""
+      budget_usd:
+        description: Most the agent may spend
+        type: string
+        default: "0.25"
+
+permissions: {}
+
+concurrency:
+  group: learn-${{ inputs.target }}-${{ inputs.pull }}-${{ inputs.run }}
+  cancel-in-progress: false
+
+env:
+  TARGET: ${{ inputs.target || vars.FACTORY_TARGET || (github.repository == 'ivgenich/software-factory-lab' && 'coach-mcp-for-garmin' || 'no-target-given') }}
+  PYTHONDONTWRITEBYTECODE: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Free. Ends the run here unless the owner refused the change or named a bug, in their own words.
+  gather:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
+    outputs:
+      target: ${{ steps.gather.outputs.target }}
+      repo: ${{ steps.gather.outputs.repo }}
+      python: ${{ steps.gather.outputs.python }}
+      sha: ${{ steps.gather.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ inputs.run }}
+        continue-on-error: true
+        with:
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+          pattern: "{intake,classify,triage,coder,coder-checked,reviewer}"
+          merge-multiple: true
+          path: old
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ inputs.run }}
+        continue-on-error: true
+        with:
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+          pattern: "{repair,repair-checked}"
+          merge-multiple: true
+          path: old/repair
+      - id: gather
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PULL: ${{ inputs.pull }}
+          RUN: ${{ inputs.run }}
+        run: |
+          python3 -m factory.learn gather --target "$TARGET" --pull "$PULL" --from-run "$RUN" --old old --out out
+          echo "target=$TARGET" >>"$GITHUB_OUTPUT"
+      # Named as in a run of the factory: agent.yml takes the change, and what was found in it, from these.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: intake, path: out/intake, overwrite: true}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: coder, path: out/coder, overwrite: true}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: reviewer, path: out/reviewer, overwrite: true}
+
+  lessons:
+    needs: gather
+    uses: ./.github/workflows/agent.yml
+    permissions:
+      contents: read
+    with:
+      role: lessons
+      budget_usd: ${{ inputs.budget_usd }}
+      target: ${{ needs.gather.outputs.target }}
+      repo: ${{ needs.gather.outputs.repo }}
+      sha: ${{ needs.gather.outputs.sha }}
+      python: ${{ needs.gather.outputs.python }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  # Writes only here, and never to main.
+  propose:
+    needs: [gather, lessons]
+    if: ${{ needs.lessons.outputs.lessons > 0 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: lessons, path: run}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: reviewer, path: run}
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 -m factory.learn propose --target "$TARGET" --file run/lessons.json --about run/owner.json \
+            --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL"

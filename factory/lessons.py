@@ -31,11 +31,11 @@ def with_lessons(old: str, lessons: list[dict[str, Any]]) -> str:
     return (old.rstrip("\n") + "\n" if old.strip() else HEADER) + rows
 
 
-def body(found: dict[str, Any], target: str, issue: str, run_url: str) -> str:
+def body(found: dict[str, Any], target: str, issue: str, run_url: str, why: str = "") -> str:
+    why = why or f"Proposed after the run on {target} issue {issue}."
     return "\n".join(
         [
-            f"Proposed after the run on {target} issue {issue}. Merge to accept, close to refuse. To accept only some, "
-            "delete the other lines first.",
+            f"{why} Merge to accept, close to refuse. To accept only some, delete the other lines first.",
             "",
             *report.lessons(found),
             "",
@@ -45,7 +45,9 @@ def body(found: dict[str, Any], target: str, issue: str, run_url: str) -> str:
     )
 
 
-def propose(api: GitHub, target: str, found: dict[str, Any], issue: str, run_id: str, run_url: str) -> str:
+def propose(
+    api: GitHub, target: str, found: dict[str, Any], issue: str, run_id: str, run_url: str, why: str = ""
+) -> str:
     """The address of the pull request, or of the page that opens it when Actions may not open one here."""
     path, branch = f"targets/{target}.lessons.md", f"lessons/issue-{issue}-run-{run_id}"
     head = api.call("GET", "git/ref/heads/main")["object"]["sha"]
@@ -61,7 +63,13 @@ def propose(api: GitHub, target: str, found: dict[str, Any], issue: str, run_id:
         f"contents/{path}",
         {"message": title, "content": text, "branch": branch, **({"sha": known[path]} if path in known else {})},
     )
-    pull = {"title": title, "body": body(found, target, issue, run_url), "head": branch, "base": "main", "draft": True}
+    pull = {
+        "title": title,
+        "body": body(found, target, issue, run_url, why),
+        "head": branch,
+        "base": "main",
+        "draft": True,
+    }
     try:
         return api.call("POST", "pulls", pull)["html_url"]
     except RuntimeError as error:

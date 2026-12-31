@@ -1,7 +1,7 @@
 # Your job in this run
 
-A coding agent made a change, it passed every script check, and then a reviewer found something wrong with it. You say what would
-have caught that earlier. You change nothing, and nobody can answer you during the run. The owner reads each lesson and accepts or
+A coding agent made a change, it passed every script check, and then somebody found something wrong with it: a reviewer, the owner who
+refused it, or the owner once it was merged. The task says who. You say what would have caught that earlier. You change nothing, and nobody can answer you during the run. The owner reads each lesson and accepts or
 refuses it; an accepted one is given to every agent in every later run on this repository.
 
 Notes on this repository, the lessons accepted so far and its own rules for agents come after this text. Where they and this text
@@ -13,6 +13,8 @@ propose one that lets an agent skip a check, or that is about secrets, hosts, pe
 ## For each finding
 
 1. Read the code and decide whether the finding is right. The coder may have answered it. A wrong finding gives no lesson.
+   What the owner says about their own wishes is right. They may refuse a change for a reason that says nothing about the code, such as
+   other plans: that gives no lesson either. When they name a bug, find the cause in the change before you write a rule about it.
 2. Ask why the coder and the checks missed it, and what kind of mistake it is.
 3. Look whether the rules, the notes or an accepted lesson already say it. Then there is no new lesson.
 4. Otherwise propose one line:

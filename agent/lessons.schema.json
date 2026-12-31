@@ -13,7 +13,7 @@
         "properties": {
           "kind": {"type": "string", "enum": ["test", "rule"]},
           "lesson": {"type": "string", "description": "The one sentence later agents get, at most 300 characters."},
-          "finding": {"type": "string", "description": "What the reviewer found, in one short sentence."},
+          "finding": {"type": "string", "description": "What was found, in one short sentence."},
           "missed": {"type": "string", "description": "Why the coder and the checks missed it, in one short sentence."}
         }
       }

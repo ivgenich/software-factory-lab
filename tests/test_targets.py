@@ -73,7 +73,7 @@ class Settings(unittest.TestCase):
 
     def test_a_fork_never_falls_back_to_our_target(self) -> None:
         ours = "github.repository == 'ivgenich/software-factory-lab' && 'coach-mcp-for-garmin' || 'no-target-given'"
-        for name, times in (("factory.yml", 4), ("check-target.yml", 2), ("watch.yml", 1)):
+        for name, times in (("factory.yml", 4), ("check-target.yml", 2), ("watch.yml", 1), ("learn.yml", 2)):
             text = (FLOWS / name).read_text()
             with self.subTest(name):
                 self.assertEqual(text.count(f"vars.FACTORY_TARGET || ({ours})"), times)
