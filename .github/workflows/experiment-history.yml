@@ -12,9 +12,9 @@ on:
         type: choice
         options: ["009", "011", "012", "013", "014"]
       round:
-        description: "first: every case. price: a few, to learn the price. rest: the cases of cases.json that are left. lessons: experiment 14, before its first"
+        description: "first: every case. price: a few, to learn the price. rest: the cases of cases.json that are left. lessons: experiment 14, before its first. without: experiment 14, its first again but without lessons"
         type: choice
-        options: [first, price, rest, lessons]
+        options: [first, price, rest, lessons, without]
 
 permissions: {}
 

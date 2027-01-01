@@ -22,3 +22,22 @@ The rules, set before the run:
    should stop getting them.
 4. A review that reaches its cap, or that the stop refuses, counts as "nothing found", and the results say so.
 5. A problem that is still there today goes to the owner in private first.
+
+## The same reviews without lessons
+
+Written on 1 January 2027, before this round, by Claude. The result with lessons was known: 9 of 18. The owner approved up to $12 for it.
+The same 18 changes, settings, reviewer and version of Claude Code, one day later. Only the lessons are missing.
+
+| | Expected |
+| --- | --- |
+| Changes where it finds a later bug, of 18 | 7 |
+| Blocking findings that are not a real problem | 0 |
+| Cost in all | $9 |
+
+The rules, set before the run. A bug counts as found as above, and the count by tests alone is given too (with lessons it was 7).
+
+1. 5 or fewer: lessons probably help the reviewer. With 18 changes read once, that is a sign and not a proof.
+2. From 6 to 12: no difference shown. What rose since the first reviews is then not to be put down to lessons.
+3. 13 or more: lessons may hurt, and the owner is asked whether the reviewer should stop getting them.
+4. A review without an answer counts as "nothing found", and the results say so.
+5. No third round follows from this to get a clearer number.

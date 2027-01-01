@@ -24,7 +24,8 @@ from factory.common import git, load_target, set_output, write_json
 
 
 def matrix(plan: dict[str, Any], name: str = "first") -> list[dict[str, Any]]:
-    """A round without a list of cases has them all. With "arms", every version of the reviewer gets each case.
+    """A round without a list of cases has them all. With "arms", every version of the reviewer gets each case:
+    those of the round, or else those of the plan.
 
     A case can be of another target than the plan. Its settings are then in the experiment's own folder "targets".
     """
@@ -34,7 +35,7 @@ def matrix(plan: dict[str, Any], name: str = "first") -> list[dict[str, Any]]:
         {key: case[key] for key in keys} | {"arm": arm, "target": case.get("target", plan["target"])}
         for case in plan["cases"]
         if case["case"] in wanted
-        for arm in plan.get("arms", ["new"])
+        for arm in plan["rounds"][name].get("arms", plan.get("arms", ["new"]))
     ]
 
 
