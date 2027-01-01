@@ -1,6 +1,6 @@
 # What was measured
 
-Fourteen experiments, all from 29 to 31 December 2026. Each one has a folder with its cases, a prediction written before the paid run
+Fourteen experiments, all from 29 December 2026 to 1 January 2027. Each one has a folder with its cases, a prediction written before the paid run
 where there was one, and its own README with the full result. The numbers here come from those READMEs.
 
 **Read them with these limits in mind:**
@@ -31,7 +31,7 @@ where there was one, and its own README with the full result. The numbers here c
 | [11](#11-does-a-stricter-reviewer-find-more-old-bugs) | Does a stricter reviewer find more old bugs? | No: 2 of 6, as before. It blocked 3 more real problems | $9.73 |
 | [12](#12-does-more-thinking-find-more-old-bugs) | Does more thinking find more old bugs? | 7 of 19, before 5 of 19: too little to change the line | about $11 |
 | [13](#13-is-a-note-worth-a-repair) | Is a note worth a repair when its test shows it? | No: 1 more bug, and 5 of 12 notes needless | $4.11 |
-| [14](#14-do-lessons-from-earlier-bugs-help) | Do lessons from earlier bugs help? | Not shown: 9 of 18 old bugs, before 5 and 7 | $10.97 |
+| [14](#14-do-lessons-from-earlier-bugs-help) | Do lessons from earlier bugs help? | Not shown: 9 of 18 old bugs with them, 6 without | $18.84 |
 
 ## 1. Is the factory better than one agent?
 
@@ -238,14 +238,15 @@ Would the coder's repair round catch more when it also gets the notes that a tes
 ## 14. Do lessons from earlier bugs help?
 
 [Experiment 14](../experiments/014/README.md). The history of the target again, in order of time. An agent wrote lessons from bugs that were
-repaired later, and the reviewer read 18 old changes once more, each with only the lessons it could have had on its day.
+repaired later, and the reviewer read 18 old changes once more, each with only the lessons it could have had on its day. A day later it read
+them again without lessons.
 
-- It found a later bug in 9 of 18. Without lessons it was 5, and 7 with more thinking.
-- **That does not show that lessons help.** The rule set before the run asked for 10, and nothing without lessons was run on the same day.
-  Commands that Claude Code refused in the first reviews were repaired in between.
-- None of its 14 blocking findings was needless.
+- It found a later bug in 9 of 18 with lessons and in 6 without. The 6 are among the 9.
+- **That leans towards lessons and does not prove them.** The rule set before asked for 5 or fewer without lessons, and when
+  three changes differ by chance alone, all three fall on the same side one time in four.
+- No blocking finding was needless, on either side.
 
-**Limit:** one review of each change, and only the reviewer. What lessons do for the coder is not measured.
+**Limit:** one review of each change on each side, and only the reviewer. What lessons do for the coder is not measured.
 
 ## Runs on a private TypeScript repository
 

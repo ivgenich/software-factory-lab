@@ -146,8 +146,8 @@ and proposes the lessons the same way. Without your words it starts no agent: wh
 
 Only the words of the target's `owner` count. The change of a refused run comes from its artifacts, so it can be read for about 90 days.
 It is [off until you turn it on](install.md#lessons-from-what-you-refuse), and it works only for a target that has its settings here. It
-has not run to its end on GitHub yet. In [experiment 14](../experiments/014/README.md) the reviewer with lessons found 9 of 18 old bugs, which is
-not enough to say that lessons help.
+has not run to its end on GitHub yet. In [experiment 14](../experiments/014/README.md) the reviewer found 9 of 18 old bugs with lessons and 6
+without, which is not enough to say that lessons help.
 
 `Try notes` runs the two agents again on the files of an earlier run, or on a wrong change of experiment 2, and publishes nothing.
 
