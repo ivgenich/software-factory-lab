@@ -1,6 +1,7 @@
 # Experiment 14: do lessons from earlier bugs help to find later ones?
 
-Status: done, 31 December 2026. It found 9 of 18, so by the rule set before, no gain is shown. 10 would have been a reason to compare directly.
+Status: done, 1 January 2027. With lessons the reviewer found 9 of 18, and the same reviews without lessons found 6. By the rules set before,
+no gain is shown: 5 or fewer without lessons would have been a sign of one.
 
 The line can [learn lessons](../../docs/how-it-works.md#release-note-and-lessons) from bugs that show up after a merge. Do they help? Here
 the target's history is played again in order of time. The 19 old changes of [experiment 12](../012/README.md) each had a bug that was
@@ -39,19 +40,39 @@ and no command was refused.
 
 Which case went which way will follow here, as in experiment 12.
 
+### The same reviews without lessons
+
+[Run 53115574587](https://github.com/ivgenich/software-factory-lab/actions/runs/53115574587), one day later, on commit `5055fbd1`. The first
+version of this experiment had no group without lessons. The owner then approved one. Its prediction and rules were written after the result
+above and before this round.
+
+| Of 18 changes | With lessons | Predicted without | Without lessons |
+| --- | --- | --- | --- |
+| It finds a later bug | 9 | 7 | **6** |
+| The same, by the findings' own tests alone | 7 | | 6 |
+| Changes it rejected | 11 | | 8 |
+| Blocking findings | 14 | | 12 |
+| Blocking findings that are not a real problem | 0 | 0 | 0 |
+| Cost | $8.67 | $9 | $7.87 |
+
+- All 6 were also found with lessons. The 3 more came only with lessons, and none was found only without.
+- **That can be chance.** If lessons do nothing and three changes come out differently, all three fall on the same side one time in four.
+- All 18 gave an answer. One command in one review was refused.
+
 ## What we do with it
 
-Rule 2 of [prediction.md](prediction.md) applies: from 3 to 9, no gain shown. Lessons stay as they are: the owner accepts each one, and the
-automatic start stays a switch that is off.
+Rule 2 of [prediction.md](prediction.md) applies both times: no gain shown. Lessons stay as they are: the owner accepts each one, and the
+automatic start stays a switch that is off. No third round follows.
 
-**9 is the highest number so far, and it is not proof.** The refused commands were repaired between the first reviews and these, which alone may
-explain a part. Only the same reviews without lessons, on the same day, would tell. That is the comparison the cheaper version left out.
+**The result leans towards lessons and does not prove them.** 6 is one above the line that was drawn before. Nothing speaks against lessons
+either: no needless finding, no bug lost, and about $0.04 more for a review.
 
-## Limits, known before the run
+## Limits
 
-- **There is no group without lessons on the same day.** The owner chose the cheaper version. The comparison is with old reviews of the
-  same changes: 5 of 18 at medium effort, when Claude Code still refused some commands, and 7 of 18 at high effort after that was repaired.
-- One review of each change. A difference of two or three is chance.
+- One review of each change on each side. A difference of two or three can be chance.
+- The two sides ran one day apart, and the rule for the second was written when the first result was known.
+- The older reviews in the first table are not a fair comparison: at medium effort Claude Code still refused some commands.
+- Claude graded both sides and knew which was which. Two of the 9 rest on its reading, none of the 6.
 - A commit message says more than an owner would write in a comment.
 - Bugs were often repaired within days of each other, so a lesson and a later bug can be alike.
 - This says nothing about what lessons do for the coder.

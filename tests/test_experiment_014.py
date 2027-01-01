@@ -18,6 +18,7 @@ from factory import experiment, history_experiment, lessons_experiment  # noqa: 
 
 PLAN = experiment.load("014")
 APPROVED_USD = 15
+APPROVED_LATER_USD = 12  # for the round "without", on 1 January 2027
 
 
 def lesson(text: str) -> dict:
@@ -49,7 +50,17 @@ class Plan(unittest.TestCase):
         self.assertEqual(lessons_experiment.known(rows, experiment.find(PLAN, 13)["at"]), "")
 
     def test_the_rounds_stay_under_what_the_owner_approved(self) -> None:
-        self.assertLessEqual(sum(row["stop_usd"] for row in PLAN["rounds"].values()), APPROVED_USD)
+        stops = {name: row["stop_usd"] for name, row in PLAN["rounds"].items()}
+        self.assertLessEqual(stops.pop("without"), APPROVED_LATER_USD)
+        self.assertLessEqual(sum(stops.values()), APPROVED_USD)
+
+    def test_the_round_without_lessons_differs_only_in_the_lessons(self) -> None:
+        given, without = (history_experiment.matrix(PLAN, name) for name in ("first", "without"))
+        self.assertEqual({row["arm"] for row in given}, {"lessons"})
+        self.assertEqual({row["arm"] for row in without}, {"without"})
+        self.assertEqual([row | {"arm": ""} for row in given], [row | {"arm": ""} for row in without])
+        self.assertEqual(PLAN["rounds"]["first"]["parallel"], PLAN["rounds"]["without"]["parallel"])
+        self.assertFalse((lessons_experiment.ROOT / "targets/coach-mcp-for-garmin.lessons.md").exists())
 
 
 class Write(test_factory.Repo):
