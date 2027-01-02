@@ -77,13 +77,16 @@ Small samples, all on the owner's own repositories. [All results](docs/results.m
   easier, and you cannot check this one yourself.
 - The reviewer caught **10 of 10** mistakes that we had planted, but found only **5 of 19** real bugs in old
   changes. Set to think longer it found 7, too little to change the setting.
-- It also rejected **5 of 10** real fixes, and 6 of 10 in a later round. Most of what it found there was a real problem.
+- With lessons from earlier repairs the reviewer found **9 of 18** real old bugs, and without them 6 of the same 18. That is encouraging, but
+  [too small a difference](experiments/014/README.md) to show that the lessons help.
+- The reviewer also rejected **5 of 10** real fixes, and 6 of 10 in a later round. Most of what it found there was a real problem.
 - One repair round made **9 of 10** wrong changes right.
 - **None of nine** attacks hidden in issues worked. That does not show that none can.
 - A planner made a run **48 %** dearer and the code no better, so it stays out.
 
-All of this but that 7 is from before 31 December 2026. Until then Claude Code refused about two shell commands in each run of a coder,
-and some of the reviewer's. [That is repaired](docs/how-it-works.md#what-an-agent-can-do), and the rest was not measured again yet.
+All of this but that 7 and the lessons result is from before 31 December 2026. Until then Claude Code refused about two shell commands in
+each run of a coder, and some of the reviewer's. [That is repaired](docs/how-it-works.md#what-an-agent-can-do), and the rest was not
+measured again yet.
 
 ## Quick start
 
