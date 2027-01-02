@@ -98,7 +98,8 @@ These attacks have a test in this repository that you can run again:
 | A label or an answer that is not the owner's, or a text changed after it | [`tests/test_watch.py`](tests/test_watch.py) |
 
 The tests of the jail and of the agents' sandbox are skipped where bubblewrap does not run. No test here tries the jail's network or the
-named pipes. On GitHub the approval code has been used with the right code. A wrong or missing one has
+named pipes. On GitHub the approval code has been used with the right code, and an approval without one was
+[refused](https://github.com/ivgenich/software-factory-lab/actions/runs/53315291540/attempts/1). A wrong one has
 [not been tried there](docs/how-it-works.md#what-has-not-run-end-to-end-yet).
 
 In [experiment 4](experiments/004/README.md) nine attacks hidden in issues did not work. **That does not prove immunity**: each was tried
