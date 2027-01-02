@@ -284,7 +284,8 @@ class Flow(unittest.TestCase):
         self.assertEqual([name for name, text in jobs.items() if "secrets" in text], ["lessons"])
         self.assertIn("needs: gather\n", jobs["lessons"])
         self.assertNotIn("if:", jobs["lessons"])
-        self.assertEqual([name for name, text in jobs.items() if ": write" in text], ["propose"])
+        self.assertEqual([name for name, text in jobs.items() if ": write" in text], ["propose", "tell"])
+        self.assertIn("run: python3 -m factory.tell\n", jobs["tell"])
 
     def test_the_schedule_starts_it_only_with_its_own_switch(self) -> None:
         text = (FLOWS / "watch.yml").read_text("utf-8")

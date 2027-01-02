@@ -204,6 +204,9 @@ your approval with the code.
 - A title or body changed after the label or the answer does not run until there is a new one.
 - One label or answer is one run. Take the label off and set it again for another one.
 - A run that `intake` or `check` stopped has still used up the label. Set it again.
+- GitHub mails you about a failed run only when you started it. For one that `watch.yml` started, the job `tell` opens an issue in your
+  fork instead, with a link to the run. A fork has no issues until you turn them on: Settings, General, Features. A run that GitHub
+  cannot start at all has no jobs, so nothing tells you.
 - The label `no-factory` keeps an issue out of all this.
 - `watch.yml` asks GitHub for a look every 15 minutes, but GitHub starts scheduled workflows when it has room: in this repository only
   3 times in the first 23 hours. So a run can start hours after the label. In a public repository GitHub also turns schedules off after
