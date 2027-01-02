@@ -131,4 +131,5 @@ The [install guide](docs/install.md) has the details, what your repository needs
 ## Read more
 
 - [Install guide](docs/install.md), [how it works](docs/how-it-works.md), [all results](docs/results.md) and [security](SECURITY.md)
+- [Design decisions](docs/decisions.md): why scripts judge, why there is no planner, and what the owner and Claude each did
 - [The folders, and how to run the tests](docs/how-it-works.md#folders-and-tests)
