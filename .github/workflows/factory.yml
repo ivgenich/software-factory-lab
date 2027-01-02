@@ -203,3 +203,21 @@ jobs:
         run: |
           python3 -m factory.lessons --target "$TARGET" --file run/lessons.json --expect "$SEEN" \
             --run-url "$RUN_URL" --run-id "$GITHUB_RUN_ID" --issue "$ISSUE"
+
+  # GitHub mails a failed run only to who started it. watch.yml is nobody, so this opens an issue here.
+  tell:
+    needs: [line, publish]
+    if: ${{ !cancelled() && github.triggering_actor == 'github-actions[bot]' && needs.publish.result != 'success' && (needs.line.result != 'success' || needs.publish.result != 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -m factory.tell
