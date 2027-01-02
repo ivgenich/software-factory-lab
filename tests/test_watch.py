@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import re
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -131,6 +135,83 @@ class Watch(unittest.TestCase):
         self.assertRegex(
             text, r'run-name: "Factory: \$\{\{ inputs\.target \|\| [^}]+ \}\} issue \$\{\{ inputs\.issue \}\}\$\{\{'
         )
+
+
+class Lab:
+    """GitHub, with the issues of the target and the runs of the factory. It keeps what is sent."""
+
+    def __init__(self, issues: list[dict], runs: list[dict]) -> None:
+        self.issues, self.runs, self.sent = issues, runs, []
+
+    def call(self, method: str, path: str, body: object = None) -> object:
+        if method == "GET":
+            return {"workflow_runs": self.runs}
+        self.sent.append((method, path, body))
+        return None
+
+    def pages(self, path: str) -> list[dict]:
+        if path.startswith("issues?"):
+            return self.issues
+        return [label()] if path.endswith("/events") else []
+
+
+class Start(unittest.TestCase):
+    """What the schedule sends to GitHub."""
+
+    def go(self, *more: str, issues: tuple = (ISSUE,), runs: tuple = (), edited: object = None) -> tuple[list, str]:
+        lab, said = Lab(list(issues), list(runs)), io.StringIO()
+        target = TARGET | {"repo": "me/t"}
+        with (
+            mock.patch.object(watch, "GitHub", lambda repo, token: lab),
+            mock.patch.object(watch, "load_target", lambda name: target),
+            mock.patch.object(watch, "last_edit", edited or (lambda *_: None)),
+            mock.patch.object(sys, "argv", ["watch", "--target", "t", *more]),
+            mock.patch.dict("os.environ", {"GITHUB_TOKEN": "x", "GITHUB_REPOSITORY": "me/lab"}),
+            contextlib.redirect_stdout(said),
+        ):
+            watch.main()
+        return lab.sent, said.getvalue()
+
+    def test_a_label_starts_one_real_run_on_main(self) -> None:
+        sent, said = self.go("--start")
+        inputs = {"target": "t", "issue": "7", "dry_run": "false", "budget_usd": "5"}
+        self.assertEqual(
+            sent, [("POST", "actions/workflows/factory.yml/dispatches", {"ref": "main", "inputs": inputs})]
+        )
+        self.assertIn("issue 7: started", said)
+
+    def test_the_workflow_takes_what_is_sent(self) -> None:
+        """GitHub refuses a start with an input the workflow does not have, or without one it needs."""
+        text = (ROOT / ".github/workflows" / watch.WORKFLOW).read_text("utf-8")
+        form = text.partition("workflow_dispatch:")[2].partition("\npermissions:")[0]
+        names = re.findall(r"^      (\w+):$", form, re.MULTILINE)
+        self.assertEqual(sorted(self.go("--start")[0][0][2]["inputs"]), sorted(names))
+
+    def test_by_hand_it_only_says_so(self) -> None:
+        sent, said = self.go()
+        self.assertEqual(sent, [])
+        self.assertIn("issue 7: would start", said)
+
+    def test_no_more_than_five_a_day(self) -> None:
+        many = tuple(ISSUE | {"number": n} for n in range(1, 8))
+        old, new = started("2026-12-29T09:00:00Z", 90), started(watch.ago(0), 91)
+        sent, said = self.go("--start", issues=many, runs=(old, new))
+        self.assertEqual([body["inputs"]["issue"] for _, _, body in sent], ["1", "2", "3", "4"])
+        self.assertEqual(said.count("it waits"), 3)
+
+    def test_an_issue_that_cannot_be_read_does_not_hold_up_the_next(self) -> None:
+        def edited(repo: str, number: int, token: str) -> None:
+            if number == 7:
+                raise OSError("no answer")
+
+        sent, said = self.go("--start", issues=(ISSUE, ISSUE | {"number": 8}), edited=edited)
+        self.assertEqual([body["inputs"]["issue"] for _, _, body in sent], ["8"])
+        self.assertIn("issue 7: not started, it could not be read", said)
+
+    def test_only_the_schedule_starts_runs(self) -> None:
+        text = (ROOT / ".github/workflows/watch.yml").read_text("utf-8")
+        self.assertIn("START: ${{ github.event_name == 'schedule' && '--start' || '' }}", text)
+        self.assertIn("actions: write", text)
 
 
 if __name__ == "__main__":
