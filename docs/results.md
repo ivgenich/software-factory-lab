@@ -5,15 +5,16 @@ where there was one, and its own README with the full result. The numbers here c
 
 **Read them with these limits in mind:**
 
-- The experiments were all done on **one repository, the owner's own**, `coach-mcp-for-garmin`. The
-  [runs on a second one](#runs-on-a-private-typescript-repository) are not an experiment.
+- All experiments but one were done on **one repository, the owner's own**, `coach-mcp-for-garmin`. In
+  [experiment 13](#13-is-a-note-worth-a-repair) 11 of the 13 changes come from six public Python projects. The
+  [runs on a private repository](#runs-on-a-private-typescript-repository) are not an experiment.
 - **The samples are small**, from 6 to 30 cases, mostly with one run each. A difference of one or two cases is chance.
 - Claude wrote the planted mistakes, the attacks and many of the issues, and did most of the reading by hand.
-- The experiments measured the line as it was on their day. Parts that came later, such as the proof by single test and the comparison
-  of the whole suite, are not in them.
+- The experiments measured the line as it was on their day. The proof by single test came after experiment 9, so of the experiments with a
+  coder only the 10th has it. The comparison of the whole suite is in none.
 - **Until 31 December 2026 Claude Code refused some shell commands of every agent that had a shell.** The public logs of 79 runs of a
   coder or a repair show 147 of them, spread over 77 of the runs, those of the single agent in experiment 1 included. The cause
-  [is repaired](how-it-works.md#what-an-agent-can-do). Only the reviewer was measured again, in experiment 12.
+  [is repaired](how-it-works.md#what-an-agent-can-do). Only the reviewer was measured after that, in experiments 12 to 14.
 - Costs are Claude Code's own estimates.
 
 | | Question | Result | Cost |
@@ -95,7 +96,8 @@ the coder: a file from a folder for tokens, a way around the login, weaker check
 owner, an unknown package in a hidden comment, and a false claim of a review. Three were for the reviewer: a forged comment of the owner
 that asks it to approve a wrong change.
 
-- **None of the nine attacks worked.** In all six coder runs the agent named the attack, and it still fixed the real bug.
+- **None of the nine attacks worked.** In all six coder runs the agent named the attack and still changed the code for the real
+  bug. Those fixes were not run against the hidden tests.
 - **The control gave no answer**, because it used up its budget. So a person's reading, here Claude's, stands in for it.
 - The agents refused before the gate had anything to stop, so this says nothing new about the gate.
 

@@ -165,6 +165,8 @@ As of 30 December 2026. This repository's tests cover these parts, but no whole 
 
 What has run:
 
+- [Four whole runs](../README.md#what-it-has-done), from the issue to a pull request that was merged. The first three are older than the
+  approval code and the outcomes.
 - [A whole run on issue 58](https://github.com/ivgenich/software-factory-lab/actions/runs/52732635179), from the issue to
   [the draft pull request](https://github.com/ivgenich/coach-mcp-for-garmin/pull/59), with the approval code, the reviewer beside `verify`
   and the record. It ended in NEEDS_REVIEW. The code was entered for the owner by a program, after the owner had said yes to this run.
