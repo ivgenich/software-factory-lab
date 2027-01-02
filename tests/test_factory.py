@@ -229,6 +229,24 @@ class Verify(Repo):
         )
         self.assertFalse(got["ok"])
 
+    def test_a_fix_outside_the_code_is_named_when_nothing_proves_it(self) -> None:
+        read = TEST.replace("from calc import add", "import json").replace(
+            "self.assertEqual(add(1, 2), 3)", "self.assertEqual(json.load(open('rates.json')), {'a': 2})"
+        )
+        change = {"ext/rates.json": '{"a": 2}\n', "ext/tests/test_calc.py": read, "docs/a.md": "x\n"}
+        got = self.verified(change)
+        self.assertEqual((got["ok"], got["stayed_new"]), (False, ["ext/rates.json"]))
+        detail = publish.failed_verify(got).detail
+        self.assertIn("nothing proves the change", detail)
+        self.assertIn("`ext/rates.json`", detail)
+        self.assertIn("`code_suffixes`", detail)
+        # What the text tells the owner to do works.
+        sh(self.repo, "reset", "-q", "--hard")
+        with mock.patch.dict(self.target, {"code_suffixes": [".py", ".json"]}):
+            got = self.verified(change)
+        self.assertTrue(got["ok"])
+        self.assertNotIn("stayed_new", got)
+
     def test_a_wrong_fix(self) -> None:
         self.assertFalse(self.verified({"ext/calc.py": OLD.replace("-", "*"), "ext/tests/test_calc.py": TEST})["ok"])
 
@@ -625,6 +643,31 @@ class Publish(Repo):
         self.assertIn("+    return a + b", text)
         self.assertEqual(text.count("\n````"), 2)  # opened and closed by a fence the patch cannot close
 
+    def test_a_preview_gives_the_commands_that_take_the_change(self) -> None:
+        page = self.tmp / "page.md"
+        with mock.patch.dict("os.environ", self.RUN | {"GITHUB_STEP_SUMMARY": str(page)}):
+            self.go(self.DONE, self.OK, self.GOOD)
+            text, run_id = page.read_text(), self.RUN["GITHUB_RUN_ID"]
+            self.assertTrue(
+                text.startswith("# Only a preview. A real run would open a draft pull request to `rc-1.4.10`")
+            )
+            rows = text.split("# Take this change")[1].split("```sh\n")[1].split("\n```")[0].splitlines()
+            folder = f"../factory-run-{run_id}"
+            self.assertEqual(rows[0], f"gh run download {run_id} --repo o/factory --name coder --dir {folder}")
+            # The rest, run in a clone beside that folder.
+            clone = self.tmp / "clone"
+            sh(self.tmp, "clone", "-q", str(self.repo), str(clone))
+            (self.tmp / folder[3:]).mkdir()
+            shutil.copy(self.tmp / "run/change.patch", self.tmp / folder[3:])
+            for row in rows[1:]:
+                subprocess.run(row, shell=True, cwd=clone, check=True, capture_output=True)
+            self.assertIn("return a + b", sh(clone, "diff", "--cached"))
+            self.assertEqual(sh(clone, "branch", "--show-current").strip(), "factory/issue-7")
+            self.ask = ("--ask",)  # a run that publishes needs no such thing
+            self.go(self.DONE, self.OK, self.GOOD)
+            self.assertNotIn("# Take this change", page.read_text())
+            self.assertIn("# Waiting for your approval: open a draft pull request", page.read_text())
+
     def test_other_files_than_the_preview_showed_are_refused(self) -> None:
         with self.assertRaisesRegex(SystemExit, "not the files the preview showed"):
             self.go(self.DONE, self.OK, self.GOOD, dry=False, expect="0" * 64)
@@ -654,6 +697,33 @@ class Publish(Repo):
         said = f"Read it. {self.code()}" if comment is None else comment
         row = {"state": "approved", "environments": [{"name": "publish"}], "user": {"login": "ivgenich"}}
         return row | {"comment": said} | more
+
+    def test_a_refused_push_says_why_and_what_to_do(self) -> None:
+        for said, why in (
+            (
+                "remote: Permission to o/r.git denied to app[bot].\nfatal: The requested URL returned error: 403",
+                "needs write",
+            ),
+            (
+                "remote: error: GH013: Repository rule violations found for refs/heads/factory/issue-7.",
+                "A rule of that",
+            ),
+            ("remote: error: GH006: Protected branch update failed", "A rule of that"),
+            ("fatal: unable to access: Could not resolve host: github.com", "tries again"),
+        ):
+            self.no_push = said  # what GitHub says when it refuses the push
+            with self.subTest(said), self.assertRaises(SystemExit) as end:
+                self.published({})
+            text = str(end.exception)
+            self.assertRegex(
+                text, r"^Not published: the push of factory/issue-7 to ivgenich/coach-mcp-for-garmin failed\."
+            )
+            self.assertIn(why, text)
+            self.assertIn(said.split("\n")[0], text)
+            self.assertIn("Re-run failed jobs", text)
+            self.assertNotIn("\n", text)
+            self.assertEqual(self.calls, [])
+            sh(self.repo, "reset", "-q", "--hard", "HEAD^")
 
     def published(self, there: dict, **more: str) -> tuple[list, list]:
         """Publish for real on a made-up GitHub. THERE replaces its answers; a None is a 404. MORE is environment."""
@@ -685,6 +755,8 @@ class Publish(Repo):
         def git(*args, cwd, env=None):
             if args[0] == "push":
                 pushed.append(args)
+                if said := getattr(self, "no_push", ""):
+                    raise RuntimeError(f"git push failed: {said}")
                 return ""
             return real(*args, cwd=cwd, env=env)
 

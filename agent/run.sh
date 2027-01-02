@@ -7,7 +7,8 @@
 # PROMPT=classify has no tool at all, a small model, and does not get the notes or the rules.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-target=$1 repo=$2 task=$(realpath "$3") answer=$(realpath -m "$4")
+target=$1 repo=$2 task=$(realpath "$3")
+answer=$(cd "$(dirname "$4")" && pwd)/$(basename "$4") # not there yet, and the realpath of macOS has no -m
 # A target that runs the line in its own Actions keeps its settings in its own repository.
 settings=${TARGET_DIR:-$here/../targets}
 notes=$settings/$target.md lessons=$settings/$target.lessons.md
@@ -47,7 +48,7 @@ trap 'rm -f "$rules"' EXIT
 cd "$repo"
 # "Edit(./**)" would follow the agent's cd and refuse files outside that folder; "//" starts an absolute path.
 root=$(pwd -P)
-edit=()
+edit=() # used below as ${edit[@]+...}: for the bash 3.2 of macOS an empty array is an unset variable
 if [ "$edits" = yes ]; then edit=(--allowedTools "Edit(/$root/**)"); fi
 # --bare: no hooks, plugins, MCP servers or CLAUDE.md from the checkout. Its rules come in through $rules instead.
 # --setting-sources user: the checkout's own .claude/settings.json is not read either.
@@ -63,7 +64,7 @@ done
 code=0
 env "${hide[@]}" claude --bare -p \
 	--setting-sources user --settings "$here/settings.json" --strict-mcp-config \
-	--tools "$tools" "${edit[@]}" \
+	--tools "$tools" ${edit[@]+"${edit[@]}"} \
 	--permission-mode dontAsk --permission-prompts none \
 	--model "${MODEL:-$model}" --effort "${EFFORT:-medium}" \
 	--max-budget-usd "${BUDGET_USD:-5}" --max-turns "${MAX_TURNS:-120}" \

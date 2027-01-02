@@ -39,6 +39,7 @@ MAX_REPORT = 50_000_000  # bytes
 MAX_OUTPUT = 50_000_000  # bytes on each of stdout and stderr
 SUITE_END = 45 * 60  # seconds after this script started: verify.yml stops the job after 60 minutes
 SUITE_AGAIN = 120  # seconds for the second run of what fails in the suite
+TEXTS = (".md", ".rst", ".txt")  # hold no fix
 TAIL = 1500  # how much of a command's output goes to the log
 FAILED = evidence.FAILED
 # All that run() says of such a command.
@@ -255,11 +256,20 @@ def build(repo: Path, target: dict[str, Any], copy: Copy | None = None, timeout:
     return True
 
 
+def is_test(path: str, target: dict[str, Any]) -> bool:
+    """A test, or anything in a folder of tests."""
+    return gate.matches(path, target["test_paths"]) or "/tests/" in f"/{path}" or "/__tests__/" in f"/{path}"
+
+
 def is_code(path: str, target: dict[str, Any]) -> bool:
     """A file the proof puts back to its old state: code, but no test and nothing in a folder of tests."""
-    if gate.matches(path, target["test_paths"]) or "/tests/" in f"/{path}" or "/__tests__/" in f"/{path}":
-        return False
-    return path.endswith(tuple(target.get("code_suffixes", [".py"])))
+    return not is_test(path, target) and path.endswith(tuple(target.get("code_suffixes", [".py"])))
+
+
+def stayed_new(files: list[dict[str, Any]], target: dict[str, Any]) -> list[str]:
+    """Changed files that the "old code" had in their new state: a fix in one of them is a fix no test can show."""
+    paths = [file["path"] for file in files if not file["path"].lower().endswith(TEXTS)]
+    return [path for path in paths if not is_test(path, target) and not is_code(path, target)]
 
 
 def run_tests(
@@ -388,6 +398,8 @@ def verify(patch: Path, repo: Path, target: dict[str, Any]) -> dict[str, Any]:
         prove(t, before[t], after[t], again[t], (old[t]["failed"] if t in old else None) or set()) for t in tests
     ]
     report["evidence"] = min((p["evidence"] for p in report["proof"]), key=evidence.KINDS.index, default="none")
+    if report["evidence"] == "none" and (kept := stayed_new(files, target)):
+        report["stayed_new"] = kept
     report["removed_tests"], report["changed_tests"] = rewritten(edited, repo)
     report["skipped_now"] = []
     for module in edited:

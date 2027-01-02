@@ -127,6 +127,11 @@ def ended(outcome: str, reasons: list[str], action: str, first: str, detail: str
 
 
 NO_PROOF = "no changed test fails on the old code and passes twice on the new code, so nothing proves the change"
+STAYED_NEW = (
+    "the fix may be right all the same, if it is in {}: the proof puts only code back to its old state, so the tests "
+    "ran with the new version there both times. Add the ending of that file to `code_suffixes` in the target's "
+    "settings, beside the ones it has (`.py` when it is missing), and start again"
+)
 STOPPED = "did not run to its end: it was stopped, ended in the middle or did not start"
 
 
@@ -146,6 +151,9 @@ def failed_verify(verify: dict[str, Any]) -> Decision:
             failed["tests"].append(f"- {report.code(row['module'])} fails on the new code")
     if report.proven(verify) == "none" and not stopped:
         failed["no_proof"].append(f"- {NO_PROOF}")
+        if kept := verify.get("stayed_new"):
+            names = ", ".join(report.code(path) for path in kept[:5]) + (", ..." if len(kept) > 5 else "")
+            failed["no_proof"].append(f"- {STAYED_NEW.format(names)}")
     rows = [row for found in failed.values() for row in found]
     if stopped and not rows:
         first = "The factory made a change, but its checks did not run to their end."
@@ -253,7 +261,20 @@ def push(repo: Path, branch: str, message: str, api: GitHub) -> None:
         "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
         "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}",
     }
-    git("push", f"https://github.com/{api.repo}.git", f"HEAD:refs/heads/{branch}", cwd=repo, env=env)
+    try:
+        git("push", f"https://github.com/{api.repo}.git", f"HEAD:refs/heads/{branch}", cwd=repo, env=env)
+    except RuntimeError as error:
+        stop(f"Not published: the push of {branch} to {api.repo} failed. {why_refused(str(error))} {error}")
+
+
+def why_refused(said: str) -> str:
+    """What the owner can do about a push that failed, from git's words about it."""
+    again = 'Then use "Re-run failed jobs".'
+    if re.search(r"GH013|GH006|rule violations|protected branch", said, re.IGNORECASE):
+        return f"A rule of that repository forbids it: let the GitHub App create branches named factory/*. {again}"
+    if re.search(r"\b403\b|denied|not granted|not accessible", said, re.IGNORECASE):
+        return f"The GitHub App may not write there: it needs write access to contents, on that repository. {again}"
+    return 'Nothing was opened. "Re-run failed jobs" tries again.'
 
 
 SUMMARY_LIMIT = 900_000  # GitHub shows at most 1 MiB for one step
@@ -341,7 +362,25 @@ def fenced(text: str, kind: str = "") -> list[str]:
 ASK = "Put this code in the comment when you approve."
 
 
-def summary(action: str, base: str, title: str, text: str, patch: str, task: str = "", code: str = "") -> str:
+def take_it(run: dict[str, Any], repo: str, name: str) -> str:
+    """The commands that put the change of a run that only shows it into a clone of the target. NAME is its artifact."""
+    here, run_id = os.environ.get("GITHUB_REPOSITORY"), os.environ.get("GITHUB_RUN_ID")
+    if not here or not run_id:
+        return ""
+    folder = f"../factory-run-{run_id}"
+    rows = [
+        f"gh run download {run_id} --repo {here} --name {name} --dir {folder}",
+        f"git fetch origin {run['base_sha']}",
+        f"git switch --create {branch_for(int(run['issue']))} {run['base_sha']}",
+        f"git apply --index {folder}/change.patch",
+    ]
+    where = f"In a clone of `{repo}`, with the GitHub CLI signed in. Nothing is committed or pushed:"
+    return "\n".join(["# Take this change", "", where, "", *fenced("\n".join(rows), "sh")])
+
+
+def summary(
+    action: str, base: str, title: str, text: str, patch: str, task: str = "", code: str = "", take: str = ""
+) -> str:
     """The run's summary page: the approval code, what would be published, the change, and the issue the agents read."""
     shown = patch if len(patch.encode()) <= SUMMARY_LIMIT // 2 else "Too long to show here: read it in the job's log."
     if action == "none":
@@ -350,12 +389,14 @@ def summary(action: str, base: str, title: str, text: str, patch: str, task: str
     what = f"open a draft pull request to `{base}`" if action == "pr" else "write one comment on the issue"
     # First, above all text of an agent or an issue: none of it can pass for this.
     parts = [f"# Approval code: `{code}`", "", ASK, ""] if code else []
-    parts += [f"# Waiting for your approval: {what}", ""]
+    parts += [f"# Waiting for your approval: {what}" if code else f"# Only a preview. A real run would {what}", ""]
     if action == "pr":
         parts += [f"**{title}**", ""]
     parts += [text, ""]
     if action == "pr":
         parts += ["# The whole change", "", *fenced(shown, "diff")]
+        if take and not code:
+            parts += [take]
     if task:
         parts += ["# The issue as the agents read it", "", *fenced(task)]
     return "\n".join(parts)
@@ -425,7 +466,8 @@ def run_job() -> None:
             text = body if action == "pr" else report.comment(first, detail, run, args.run_url, action == "stop")
             task = args.run / "task.md"
             issue_text = task.read_text("utf-8", "replace") if task.exists() else ""
-            page_text = summary(action, run["base"], title, text, patch, issue_text, code)
+            take = take_it(run, target["repo"], "coder" if chosen == args.run else "repair")
+            page_text = summary(action, run["base"], title, text, patch, issue_text, code, take)
             changes = [f"add `{name}`" for name in add] + [f"take off `{name}`" for name in drop]
             if changes and action != "none":
                 page_text += f"\nLabels of the issue: {', '.join(changes)}.\n"
@@ -481,6 +523,8 @@ def main() -> None:
         run_job()
     except GitHubError as error:
         stop(f'Not finished: {error}. Use "Re-run failed jobs" to try again.')
+    except RuntimeError as error:  # git's, with its own words
+        stop(f"Not finished: {error}")
 
 
 if __name__ == "__main__":

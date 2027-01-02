@@ -32,7 +32,7 @@ on:
   workflow_dispatch:
     inputs:
       issue: {type: number, default: 0}
-      budget_usd: {type: number, default: 3}
+      budget_usd: {type: number, default: 5}
 permissions: {}
 jobs:
   start: # free: writes the settings, or checks the ones that are there
@@ -59,8 +59,21 @@ jobs:
    repair that on the branch, choose the branch under "Run workflow" and start again. [The settings](#the-settings) has every key.
 4. **Add the secret `ANTHROPIC_API_KEY`** (Settings, Secrets and variables, Actions), and set a spend limit on that key in the
    Claude Console.
-5. **Start it with the number of an issue.** `budget_usd` is the most the agents may spend together, by Claude Code's own estimate. The
+5. **Start it with the number of an issue.** `budget_usd` is the most the agents may spend together, by Claude Code's own estimate. With
+   $3 about 6 of the 10 coders in [experiment 10](../experiments/010/README.md) would have been stopped, worked out from their costs. The
    pull request it would open is on the run's page. Nothing is written to your repository.
+6. **Take the change**, when you want it. The page ends a change with the commands for your run, to use in a clone of your repository with the
+   [GitHub CLI](https://cli.github.com) signed in. They look like this, and nothing is committed or pushed:
+
+```sh
+gh run download RUN --repo OWNER/REPOSITORY --name coder --dir ../factory-run-RUN
+git fetch origin BASE
+git switch --create factory/issue-N BASE
+git apply --index ../factory-run-RUN/change.patch
+```
+
+After a repair that passed, the name is `repair` in the place of `coder`. GitHub keeps these files for 90 days, unless your
+repository's settings say otherwise.
 
 What it guesses comes from lockfiles, `pyproject.toml`, `package.json` and the linters that your workflows run. It is a guess, so read
 `setup`, `checks` and `forbidden_paths`. A mistake in the settings stops a run before it costs money. No change may touch `.factory/` or
@@ -118,6 +131,9 @@ The run's page says what happened. Nothing below writes to the target by itself.
 | "REVIEW_FAILED" | The change passed, but the review ran out of time or budget or gave no usable answer. Nothing is published | "Re-run failed jobs" starts the review again. After a spent budget, start a new run with a higher `budget_usd` |
 | "Not finished: GitHub answered ..." | Publishing stopped halfway | "Re-run failed jobs": it goes on from the branch or the pull request that is already there |
 | "Not published: no valid approval ..." | The comment of the approval had no code or another one, or somebody else approved | "Re-run failed jobs", and approve with the code from the top of the preview |
+| "Not published: the push of factory/issue-N ... failed" | GitHub refused the branch: the App may not write to contents there, or a rule of the target forbids such a branch. Git's own words are at the end | Give the App that right, or let it create `factory/*`. Then "Re-run failed jobs" |
+| "`...` is no setting" | A misspelled or unknown name in the settings file. No agent ran and nothing was spent | Use the name it suggests, or take the line out |
+| "the fix may be right all the same, if it is in ..." | The fix may be in a file that the proof does not count as code, such as a `.json` file, so no test could fail without it | Add its ending to `code_suffixes` and start again |
 | "Not published: ..." | For example the issue was closed or the branch released while the run waited, or another change is on `factory/issue-N` | Do what it says, and start a new run when it is still wanted |
 | An approval nobody gave | GitHub drops it after 30 days | Start a new run |
 
@@ -133,7 +149,8 @@ the Claude Console.
 
 - `"base_branch_pattern": "^main$"` starts from one fixed branch instead of a release candidate.
 - `node` installs that version of Node.js, next to Python.
-- `code_suffixes` says which files are code (`.py` if missing). The proof puts these back to see the new tests fail.
+- `code_suffixes` says which files are code (`.py` if missing). The proof puts these back to see the new tests fail. When bugs can also
+  sit in data, add its endings: `[".py", ".json"]`.
 - `test_build` runs before the tests each time the code changes, for packages that others read compiled.
 - The breaks on purpose know only Python. For other languages the pull request says that this was not measured.
 
