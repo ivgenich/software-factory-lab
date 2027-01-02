@@ -1,0 +1,33 @@
+{
+  "repo": "ivgenich/software-factory-demo",
+  "owner": "ivgenich",
+  "app_login": "ivgenich-software-factory[bot]",
+  "python": "3.13",
+  "rules_file": "AGENTS.md",
+  "release_note_language": "English",
+  "setup": [["python", "-m", "pip", "install", "--quiet", "-r", "requirements-dev.txt"]],
+  "base_branch_pattern": "^main$",
+  "forbidden_paths": [
+    ".github/**", ".claude/**", "*/.claude/*", ".mcp.json", ".vscode/*", ".devcontainer/*",
+    "AGENTS.md", "*/AGENTS.md", "CLAUDE.md", "*/CLAUDE.md", "CLAUDE.local.md",
+    "pyproject.toml", "*/pyproject.toml", "requirements*.txt", "LICENSE", ".gitignore",
+    "ruff.toml", "*/ruff.toml", "mypy.ini", "*/mypy.ini", "setup.cfg", "*/setup.cfg", "tox.ini", "*/tox.ini",
+    "conftest.py", "*/conftest.py", "pytest.ini", "*/pytest.ini", ".pytest.ini", "*/.pytest.ini",
+    ".gitattributes", "*/.gitattributes",
+    "sitecustomize.py", "*/sitecustomize.py", "usercustomize.py", "*/usercustomize.py"
+  ],
+  "allowed_exceptions": [],
+  "test_paths": ["tests/test_*.py"],
+  "max_files": 8,
+  "max_changed_lines": 400,
+  "test_format": "pytest",
+  "test_command": ["python", "-B", "-m", "pytest", "--junitxml={report}", "{path}"],
+  "test_cwd": ".",
+  "review_test_name": "test_review_finding_{number}.py",
+  "suite_minutes": 2,
+  "checks": [
+    ["ruff", "check", "--no-cache", "."],
+    ["ruff", "format", "--check", "--no-cache", "."],
+    ["mypy", "--cache-dir=/dev/null"]
+  ]
+}
