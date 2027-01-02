@@ -12,7 +12,7 @@
 
 ## The jobs
 
-`line.yml` has the jobs from `intake` to `preview`. `factory.yml` adds the last two, the ones that write.
+`line.yml` has the jobs from `intake` to `preview`. `factory.yml` adds the last three, the ones that write.
 
 | Job | What it does | Secret | Can write to the target |
 | --- | --- | --- | --- |
@@ -30,6 +30,7 @@
 | preview | Shows the approval code, the pull request, the whole change and the issue as the agents read it on the run's page. A run that publishes nothing shows the commands that take the change instead of the code | none | no |
 | publish | Waits for the owner's approval. Checks that the owner gave it with the code of exactly these files, that the issue is still open and the branch not released, and checks the patch again. Then opens one draft pull request or writes one comment. It runs no code the agents wrote | GitHub App key | yes |
 | propose-lessons | After publishing: puts the proposed lessons in a draft pull request to this repository | none | no, only here |
+| tell | Only when a run that `watch.yml` started fails: opens an issue in this repository. GitHub mails a failed run only to the person who started it | none | no, only here |
 
 A classifier or triage that breaks down or gives no answer does not stop a run.
 [Experiment 3](../experiments/003/README.md) measures triage, [experiment 5](../experiments/005/README.md) the classifier.
