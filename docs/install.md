@@ -24,7 +24,8 @@ repository it runs in.
 ## A first run that ends at a preview
 
 1. **Add this file** to your repository's default branch as `.github/workflows/software-factory.yml`. COMMIT, in two places, is the
-   full hash of [a commit of this repository](https://github.com/ivgenich/software-factory-lab/commits/main) that you have read.
+   full hash of the commit of [a release](https://github.com/ivgenich/software-factory-lab/releases) that you have read. Use the hash and
+   not the tag: a tag can be moved to other code, and this workflow gets your API key.
 
 ```yaml
 name: Software factory

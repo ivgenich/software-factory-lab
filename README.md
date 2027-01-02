@@ -1,15 +1,33 @@
 # software-factory-lab
 
+[![Checks](https://github.com/ivgenich/software-factory-lab/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/ivgenich/software-factory-lab/actions/workflows/checks.yml)
+
 **An evidence-first GitHub issue repair system.** Don't trust the agent. Verify the change.
 
 One GitHub issue goes in. One draft pull request or one comment comes out. Claude agents read the issue, write the change and
 review it. Plain scripts run the tests and decide what counts. A person approves the result before anything is written to the
 target repository, and nothing here merges a pull request or closes an issue.
 
-**A real example:** [this issue](https://github.com/ivgenich/coach-mcp-for-garmin/issues/58) became
-[this draft pull request](https://github.com/ivgenich/coach-mcp-for-garmin/pull/59) in
-[this run](https://github.com/ivgenich/software-factory-lab/actions/runs/52732635179). It cost $0.76 and took about half an hour, most of
-it without AI, and then waited for an approval. This is what the owner saw before anything was written to the repository:
+## What it has done
+
+Four runs on [`coach-mcp-for-garmin`](https://github.com/ivgenich/coach-mcp-for-garmin) were allowed to open a pull request. All four did,
+and each was merged without a change to it and is in a release. Together they cost **$2.92**.
+
+| Issue | Pull request | Second agent's review | Cost | Released in |
+| --- | --- | --- | --- | --- |
+| [47](https://github.com/ivgenich/coach-mcp-for-garmin/issues/47): points of a course profile share one distance | [48](https://github.com/ivgenich/coach-mcp-for-garmin/pull/48) | none, the line had no reviewer yet | $0.27 | 1.4.10 |
+| [49](https://github.com/ivgenich/coach-mcp-for-garmin/issues/49): a damaged record ends in an internal error | [51](https://github.com/ivgenich/coach-mcp-for-garmin/pull/51) | it gave no answer | $1.10 | 1.4.10 |
+| [50](https://github.com/ivgenich/coach-mcp-for-garmin/issues/50): two legs of a triathlon file swap a value | [52](https://github.com/ivgenich/coach-mcp-for-garmin/pull/52) | nothing that blocks | $0.79 | 1.4.10 |
+| [58](https://github.com/ivgenich/coach-mcp-for-garmin/issues/58): the last two points share a distance | [59](https://github.com/ivgenich/coach-mcp-for-garmin/pull/59) | nothing that blocks | $0.76 | 1.4.11 |
+
+**What this does not show:** it is the owner's own project, Claude wrote the four issues, and they are precise. That a change was merged
+does not prove it right, either: issue 58 is a case that the fix for issue 47 had left open, as that issue asked, and its pull request
+said so. How the line does
+on harder and vaguer bugs is [below](#what-was-measured).
+
+The last one came from [this run](https://github.com/ivgenich/software-factory-lab/actions/runs/52732635179). It took about half an hour,
+most of it without AI, and then waited for an approval. This page was there before anything was written to the repository. The owner had said
+yes to the run, and a program typed the approval code for them:
 
 <img src="docs/images/preview.png" width="620" alt="The preview of the run: an approval code, the title and summary of the draft pull request marked NEEDS_REVIEW because one requirement has no test, a table that says the test module fails on the old code and passes on the new code, and nine checks that passed.">
 
