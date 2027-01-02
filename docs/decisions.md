@@ -98,7 +98,7 @@ One person built this with Claude. This is who did which part.
 - predicted for experiment 1 that a single agent and the line would each fix at least 9 of 10 bugs. They fixed 9 and 8;
 - approved the cost of the paid experiments;
 - sent the request of 30 December, written with the help of another AI. It put the sandbox, the reviewer and the exact approval first, and
-  ruled out more agents, another planner, a database and a web page;
+  ruled out, unless new evidence speaks for them, more agents, another planner, a database for the runs and a web page;
 - asked for the work on harder bugs, on the reviewer's weak result and on a shorter install;
 - decides what is published in the target repository.
 
@@ -107,5 +107,5 @@ One person built this with Claude. This is who did which part.
 - wrote the code, the agents' instructions, the tests and these documents. Every commit here that is not a merge names it as co-author;
 - proposed most of the designs and experiments, and wrote the rules that decide them;
 - wrote many of the issues, the planted mistakes and the attacks, and judged many results by hand. That is a weakness of the measurements;
-- merges pull requests here once the checks pass, as the owner told it to. The upgrade of 30 December waited for the owner's own yes. So a
-  merge here does not show that a person read the code.
+- merges pull requests here once the checks pass, because the owner did not want to be asked about each one. The upgrade of 30 December
+  waited for the owner's own yes. So a merge here does not show that a person read the code.
