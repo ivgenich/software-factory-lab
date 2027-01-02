@@ -395,8 +395,7 @@ def summary(
     parts += [text, ""]
     if action == "pr":
         parts += ["# The whole change", "", *fenced(shown, "diff")]
-        if take and not code:
-            parts += [take]
+        parts += [take] if take else []
     if task:
         parts += ["# The issue as the agents read it", "", *fenced(task)]
     return "\n".join(parts)
@@ -466,7 +465,8 @@ def run_job() -> None:
             text = body if action == "pr" else report.comment(first, detail, run, args.run_url, action == "stop")
             task = args.run / "task.md"
             issue_text = task.read_text("utf-8", "replace") if task.exists() else ""
-            take = take_it(run, target["repo"], "coder" if chosen == args.run else "repair")
+            artifact = "coder" if chosen == args.run else "repair"
+            take = take_it(run, target["repo"], artifact) if action == "pr" and not code else ""
             page_text = summary(action, run["base"], title, text, patch, issue_text, code, take)
             changes = [f"add `{name}`" for name in add] + [f"take off `{name}`" for name in drop]
             if changes and action != "none":
