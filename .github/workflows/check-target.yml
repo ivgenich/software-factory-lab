@@ -100,3 +100,20 @@ jobs:
       - name: One test module and every check
         id: run
         run: PYTHONPATH=factory python -m factory.check_target run --target "$TARGET" --repo target
+
+  tell:
+    needs: check
+    if: ${{ !cancelled() && github.triggering_actor == 'github-actions[bot]' && needs.check.result != 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -m factory.tell
