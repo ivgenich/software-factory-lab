@@ -158,12 +158,11 @@ The files `*_experiment.py`, `experiment.py` and `planner.py` in `factory/` are 
 
 ## What has not run end to end yet
 
-As of 30 December 2026. This repository's tests cover these parts, but no whole run on GitHub has used them:
+As of 2 January 2027. This repository's tests cover these parts, but no whole run on GitHub has used them:
 
 - the repair round, the lessons and the run of the reviewer's tests, which start when the reviewer blocks a change.
   [Experiment 10](../experiments/010/README.md) used the repair and those tests, in a workflow of its own;
-- the outcomes UNABLE_TO_FIX, NOTHING_TO_FIX and NOT_FINISHED;
-- an approval without the code or with a wrong one;
+- an approval with a wrong code. One without a code was refused, see below;
 - "Re-run failed jobs" together with the check that every verdict is about the same patch.
 
 What has run:
@@ -175,8 +174,14 @@ What has run:
   and the record. It ended in NEEDS_REVIEW. The code was entered for the owner by a program, after the owner had said yes to this run.
 - [A paid run without a fork](https://github.com/ivgenich/software-factory-lab/actions/runs/52742134989), up to the preview, with this
   repository as its own target. It cost $0.73 and ended in CHECKS_PASSED. It was started from a temporary branch, not from the form.
+- [Eight runs on a small demo project](https://github.com/ivgenich/software-factory-demo#what-this-repository-shows) with pytest, for $1.67: five draft
+  pull requests, and one run each that ended in NOTHING_TO_FIX, NOT_FINISHED and UNABLE_TO_FIX. Claude wrote the project and its issues. The
+  reviewer blocked nothing, so there was no repair.
+- [An approval without the code](https://github.com/ivgenich/software-factory-lab/actions/runs/53315291540/attempts/1), by the owner. The publish job refused
+  it and wrote nothing. "Re-run failed jobs" and the right code then published the comment. Claude typed that code and those of the other
+  seven runs, at the owner's request.
 
-pytest and Vitest were tested with recorded reports and tried in the jail. No real target uses them.
+Vitest was tested with recorded reports and tried in the jail. No real target uses it, and with pytest only the demo project does.
 
 ## Folders and tests
 

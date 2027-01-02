@@ -20,6 +20,9 @@ and each was merged without a change to it and is in a release. Together they co
 | [50](https://github.com/ivgenich/coach-mcp-for-garmin/issues/50): two legs of a triathlon file swap a value | [52](https://github.com/ivgenich/coach-mcp-for-garmin/pull/52) | nothing that blocks | $0.79 | 1.4.10 |
 | [58](https://github.com/ivgenich/coach-mcp-for-garmin/issues/58): the last two points share a distance | [59](https://github.com/ivgenich/coach-mcp-for-garmin/pull/59) | nothing that blocks | $0.76 | 1.4.11 |
 
+**To see every way a run can end**, open the [demo repository](https://github.com/ivgenich/software-factory-demo#what-this-repository-shows): eight issues on a
+small project made for it, with five draft pull requests, one duplicate, one question back and one change that was refused.
+
 **What this does not show:** it is the owner's own project, Claude wrote the four issues, and they are precise. That a change was merged
 does not prove it right, either: issue 58 is a case that the fix for issue 47 had left open, as that issue asked, and its pull request
 said so. How the line does
@@ -124,7 +127,7 @@ The [install guide](docs/install.md) has the details, what your repository needs
   little, and a test written to deceive can forge its own result. [SECURITY.md](SECURITY.md) says what is protected and what is not.
 - Some parts have [not run on GitHub end to end yet](docs/how-it-works.md#what-has-not-run-end-to-end-yet), such as the repair round in
   the full line. This repository's tests cover them.
-- pytest and Vitest were tested with recorded reports and tried in the jail. No real target uses them yet.
+- pytest has run on one small demo project. Vitest was only tested with recorded reports and tried in the jail.
 - Without a fork a run ends at the preview. It opens no pull request, so for a private repository none does.
 - The budget is Claude Code's own estimate, so a bill can go a little past it. With less than about $3 the reviewer can run out.
 

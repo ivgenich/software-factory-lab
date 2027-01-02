@@ -155,8 +155,9 @@ the Claude Console.
 - `test_build` runs before the tests each time the code changes, for packages that others read compiled.
 - The breaks on purpose know only Python. For other languages the pull request says that this was not measured.
 
-**Test runners.** The target that comes with this repository uses `unittest`. pytest and Vitest were tested with recorded reports and
-tried in the jail, and no real target uses them yet.
+**Test runners.** The target that comes with this repository uses `unittest`. pytest has run on one small
+[demo project](https://github.com/ivgenich/software-factory-demo), whose settings are in `targets/`. Vitest was tested with recorded reports
+and tried in the jail, and no real target uses it yet.
 
 - `test_format: "jest"` reads Jest's own report. `test_command` then holds `{report}` and `{path}`, and runs in the package of the
   test, so a monorepo works. `review_test_name` is the file name of the reviewer's tests; they go beside the first test the change
