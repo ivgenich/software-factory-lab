@@ -27,7 +27,7 @@
 | repair | Only when the reviewer blocked the change: the coder gets the findings once, and `verify` runs again | Claude API key | no |
 | release-note | An agent that can only read files says in plain words what users will notice, or that they will notice nothing | Claude API key | no |
 | lessons | Only when the reviewer blocked the change: an agent that can only read files proposes a rule or a test that would have caught it earlier | Claude API key | no |
-| preview | Shows the approval code, the pull request, the whole change and the issue as the agents read it on the run's page | none | no |
+| preview | Shows the approval code, the pull request, the whole change and the issue as the agents read it on the run's page. A run that publishes nothing shows the commands that take the change instead of the code | none | no |
 | publish | Waits for the owner's approval. Checks that the owner gave it with the code of exactly these files, that the issue is still open and the branch not released, and checks the patch again. Then opens one draft pull request or writes one comment. It runs no code the agents wrote | GitHub App key | yes |
 | propose-lessons | After publishing: puts the proposed lessons in a draft pull request to this repository | none | no, only here |
 
@@ -108,7 +108,9 @@ request, beside the reviewer's own summary, because its approval then rests on l
 
 - The coder also gets what the classifier and triage left of their shares, the reviewer what those three left, and the repair what all
   four before it left. An agent whose cost is not known counts as having spent its whole share.
-- With less than about $3 the reviewer can run out before it answers. The run then ends in REVIEW_FAILED, without a pull request.
+- With less than about $3 the reviewer can run out before it answers. The run then ends in REVIEW_FAILED, without a pull request. Harder
+  bugs need more for the coder too: with $3 about 6 of the 10 coders in [experiment 10](../experiments/010/README.md) would have been
+  stopped. That is worked out from their costs, not tried.
 - The budget is Claude Code's own estimate, so a bill can go a little past it. Set a spend limit on the key.
 - `MAX_TURNS` (120) in `agent/run.sh` and 45 minutes for each agent are further brakes.
 - The version of Claude Code (`CLAUDE_CODE_VERSION`, the same in every workflow) and the models (`agent/run.sh`) are fixed. To change
@@ -183,7 +185,7 @@ pytest and Vitest were tested with recorded reports and tried in the jail. No re
 - `experiments/`: what was measured, with cases, predictions and results. Started by hand, without a key to any target.
 - `docs/`: these pages, and the template for a target.
 - `tests/`: run them with Python 3.12 or later. Some are skipped when bubblewrap, pytest or Claude Code is missing. Every pull
-  request here runs them, with `ruff`.
+  request here runs them with `ruff`, on Python 3.12 and 3.14 and on a Mac.
 
 ```sh
 python3 -B -m unittest discover -s tests

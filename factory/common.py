@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 import os
@@ -54,6 +55,8 @@ SETTINGS: dict[str, type] = {
 }
 NODE = {name: {"node": str, "review_test_name": str, "code_suffixes": list} for name in ("jest", "vitest")}
 MORE: dict[str, dict[str, type]] = {"unittest": {}, "pytest": {"review_test_name": str}, **NODE}  # by "test_format"
+KNOWN = {*SETTINGS, *(key for more in MORE.values() for key in more)}
+KNOWN |= {"test_format", "test_build", "suite_minutes", "triage_setup"}  # may be missing
 
 
 def target_env(also: tuple[str, ...] = STEP_FILES) -> dict[str, str]:
@@ -92,7 +95,11 @@ def wrong_settings(target: dict[str, Any]) -> list[str]:
     form = target.get("test_format", "unittest")
     if not isinstance(form, str) or form not in MORE:
         return [f"`test_format` is {form!r}, which is not supported: it has to be {' or '.join(MORE)}"]
-    found = [
+    found = []
+    for key in sorted(set(target) - KNOWN):
+        close = difflib.get_close_matches(key, KNOWN - set(target), 1)
+        found.append(f"`{key}` is no setting" + (f", did you mean `{close[0]}`?" if close else ""))
+    found += [
         f"`{key}` is missing or is not a {kind.__name__}"
         for key, kind in (SETTINGS | MORE[form]).items()
         if not isinstance(target.get(key), kind) and not (form in NODE and key == "test_cwd")
@@ -111,6 +118,9 @@ def wrong_settings(target: dict[str, Any]) -> list[str]:
     for key in ("setup", "checks", "test_build"):
         if not all(isinstance(c, list) and c and all(isinstance(p, str) for p in c) for c in target.get(key, [])):
             found.append(f"`{key}` has to be a list of commands, each a list of words")
+    endings = target.get("code_suffixes", [])
+    if not isinstance(endings, list) or not all(isinstance(ending, str) and ending for ending in endings):
+        found.append("`code_suffixes` has to be a list of endings, such as .py")
     minutes = target.get("suite_minutes", 0)
     if type(minutes) is not int or not 0 <= minutes <= 15:
         found.append("`suite_minutes` has to be a whole number from 0 to 15")
@@ -142,7 +152,12 @@ def load_target(name: str) -> dict[str, Any]:
     file = settings_dir() / f"{name}.json"
     if not file.is_file():
         stop(f"There are no settings for {name}: {file.parent.name}/{name}.json does not exist.")
-    target = json.loads(file.read_text("utf-8"))
+    try:
+        target = json.loads(file.read_text("utf-8"))
+    except ValueError as error:
+        stop(f"{name}.json cannot be read as JSON: {error}.")
+    if not isinstance(target, dict):
+        stop(f"{name}.json has to hold one object with the settings.")
     found = wrong_settings(target)
     if not (settings_dir() / f"{name}.md").exists():
         found.append(f"{name}.md, the notes for the agents, does not exist")

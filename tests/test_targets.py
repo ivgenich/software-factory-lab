@@ -55,10 +55,27 @@ class Settings(unittest.TestCase):
             ({"test_format": "mocha", "test_cwd": None}, "it has to be unittest or pytest or jest or vitest"),
             ({"triage_setup": "no"}, "`triage_setup` has to be true or false"),
             ({"suite_minutes": 16}, "suite_minutes"),
+            ({"suite_minuts": 5}, "`suite_minuts` is no setting, did you mean `suite_minutes`?"),
+            ({"colour": "red"}, "`colour` is no setting"),
+            ({"code_suffixes": ".json"}, "list of endings"),
             ({"suite_minutes": True}, "suite_minutes"),
         ):
             with self.subTest(word):
                 self.assertIn(word, " ".join(common.wrong_settings(good | change)))
+
+    def test_a_misspelled_name_is_one_mistake_with_its_right_name(self) -> None:
+        target = common.load_target("coach-mcp-for-garmin")
+        target["max_file"] = target.pop("max_files")
+        found = common.wrong_settings(target)
+        self.assertEqual(found[0], "`max_file` is no setting, did you mean `max_files`?")
+        self.assertEqual(len(found), 2, found)
+
+    def test_settings_that_are_no_settings_stop_with_a_reason(self) -> None:
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict("os.environ", {"TARGET_DIR": folder}):
+            for text, why in (('{"repo": "a/b",}', "x.json cannot be read as JSON: .*line 1"), ("[]", "one object")):
+                (Path(folder) / "x.json").write_text(text)
+                with self.subTest(text), self.assertRaisesRegex(SystemExit, why):
+                    common.load_target("x")
 
     def test_the_template_protects_what_decides_how_tests_run(self) -> None:
         template = json.loads((common.ROOT / "docs/target-template.json").read_text())["forbidden_paths"]

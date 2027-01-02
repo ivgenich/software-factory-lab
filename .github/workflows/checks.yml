@@ -27,8 +27,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Not the system's Python: pip puts pytest in the home folder there, which the jail does not show.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
       - run: |
-          pip install --quiet ruff==0.16.9
+          pip install --quiet ruff==0.16.9 pytest==9.2.0
           ruff check --no-cache .
           ruff format --check --no-cache .
       - name: The jail and the agents' sandbox, for the tests that try to leave them
@@ -40,7 +44,36 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           bwrap --unshare-all --ro-bind / / true
           npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
-      - run: python3 -B -m unittest discover -s tests
+      - run: python -B -m unittest discover -s tests
+
+  # The same on the Python of the real target, and on a Mac, where there is no jail and bash is version 3.2.
+  other-machines:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [ubuntu-24.04, macos-15]
+    env:
+      FACTORY_JAIL: "0"
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install --quiet pytest==9.2.0
+      - if: ${{ runner.os == 'Linux' }}
+        env:
+          CLAUDE_CODE_VERSION: "2.1.352"
+        run: |
+          sudo apt-get install -y -qq bubblewrap socat || { sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap socat; }
+          # Ubuntu 24.04 stops bubblewrap unless this is off
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --unshare-all --ro-bind / / true
+          npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+      - run: python -B -m unittest discover -s tests
 
   # The cases of experiment 6: only that the real fix, and nothing less, passes.
   planned-case:
